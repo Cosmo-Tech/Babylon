@@ -119,9 +119,7 @@ def _save_state(env: Environment, state: dict) -> None:
 
     Same behaviour as the CLI (local file + Kubernetes secret when remote).
     """
-
-    remote = bool(state.get("remote"))
-
+    remote = bool(state.get("remote")) or env.force_remote
     if is_full_destroy(state):
         logger.info("  [dim]🗑 All resources cleared ! removing state...[/dim]")
 
