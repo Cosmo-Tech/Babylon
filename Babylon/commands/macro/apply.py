@@ -18,6 +18,9 @@ from Babylon.utils.environment import Environment
 logger = getLogger(__name__)
 env = Environment()
 
+WEBAPP_CONFIGMAP_NAME = "cosmotech-business-webapp-server-configmap-config"
+WEBAPP_CONFIG_KEY = "GlobalConfiguration.json"
+
 
 def load_resources_from_files(files_to_deploy: list[PathlibPath]) -> tuple[list, list, list, list]:
     resources = []
@@ -55,35 +58,36 @@ def deploy_objects(objects: list, object_type: str, deploy_dir: PathlibPath):
 
 def update_webapp_organization_id(namespace: str, organization_id: str) -> None:
     """Set ORGANIZATION_ID in the Web App GlobalConfiguration.json deployed by Terraform."""
-    config_key = "GlobalConfiguration.json"
+    name = WEBAPP_CONFIGMAP_NAME
     try:
         k8s_client = env.get_kubernetes_client()
-        configmaps = k8s_client.list_namespaced_config_map(namespace=namespace).items
+        configmap = k8s_client.read_namespaced_config_map(name=name, namespace=namespace)
     except ApiException as e:
-        logger.error(f"  [bold red]✘[/bold red] Could not list ConfigMaps in namespace {namespace}: {e.reason}")
+        if e.status == 404:
+            logger.error("  [bold red]✘[/bold red] Web App ConfigMap not found. Please deploy the Web App before babylon apply.")
+        else:
+            logger.error(f"  [bold red]✘[/bold red] Could not read ConfigMap {name} in namespace {namespace}: {e.reason}")
         return
 
-    webapp_configmaps = [cm for cm in configmaps if cm.metadata.name.endswith("-configmap-config") and config_key in (cm.data or {})]
-    if not webapp_configmaps:
-        logger.error("  [bold red]✘[/bold red] Web App ConfigMap not found. Please deploy the Web App before babylon apply.")
+    raw_config = (configmap.data or {}).get(WEBAPP_CONFIG_KEY)
+    if raw_config is None:
+        logger.error(f"  [bold red]✘[/bold red] {WEBAPP_CONFIG_KEY} not found in ConfigMap {name}")
         return
 
-    for configmap in webapp_configmaps:
-        name = configmap.metadata.name
-        try:
-            config = loads(configmap.data[config_key])
-        except JSONDecodeError as e:
-            logger.error(f"  [bold red]✘[/bold red] Invalid {config_key} in ConfigMap {name}: {e}")
-            continue
+    try:
+        config = loads(raw_config)
+    except JSONDecodeError as e:
+        logger.error(f"  [bold red]✘[/bold red] Invalid {WEBAPP_CONFIG_KEY} in ConfigMap {name}: {e}")
+        return
 
-        config["ORGANIZATION_ID"] = organization_id
-        body = {"data": {config_key: dumps(config, indent=4)}}
-        try:
-            k8s_client.patch_namespaced_config_map(name=name, namespace=namespace, body=body)
-        except ApiException as e:
-            logger.error(f"  [bold red]✘[/bold red] Could not update ConfigMap {name}: {e.reason}")
-            continue
-        logger.info(f"  [green]✔[/green] Web App ConfigMap [cyan]{name}[/cyan] updated")
+    config["ORGANIZATION_ID"] = organization_id
+    body = {"data": {WEBAPP_CONFIG_KEY: dumps(config, indent=4)}}
+    try:
+        k8s_client.patch_namespaced_config_map(name=name, namespace=namespace, body=body)
+    except ApiException as e:
+        logger.error(f"  [bold red]✘[/bold red] Could not update ConfigMap {name}: {e.reason}")
+        return
+    logger.info(f"  [green]✔[/green] Web App ConfigMap [cyan]{name}[/cyan] updated")
 
 
 def print_section(data: dict, highlight_urls: bool = False):
