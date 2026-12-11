@@ -54,12 +54,11 @@ def test_solution_diff():
 
 
 def test_resolve_inclusion_exclusion_no_filters():
-    assert resolve_inclusion_exclusion(include=(), exclude=()) == (True, True, True, True, True)
+    assert resolve_inclusion_exclusion(include=(), exclude=()) == (True, True, True, True)
 
 
 def test_resolve_inclusion_exclusion_include_all_valid():
-    assert resolve_inclusion_exclusion(include=("build", "organization", "solution", "workspace", "webapp"), exclude=()) == (
-        True,
+    assert resolve_inclusion_exclusion(include=("build", "organization", "solution", "workspace"), exclude=()) == (
         True,
         True,
         True,
@@ -68,8 +67,7 @@ def test_resolve_inclusion_exclusion_include_all_valid():
 
 
 def test_resolve_inclusion_exclusion_exclude_all_valid():
-    assert resolve_inclusion_exclusion(include=(), exclude=("build", "organization", "solution", "workspace", "webapp")) == (
-        False,
+    assert resolve_inclusion_exclusion(include=(), exclude=("build", "organization", "solution", "workspace")) == (
         False,
         False,
         False,
@@ -81,7 +79,6 @@ def test_resolve_inclusion_exclusion_include_duplicates():
     assert resolve_inclusion_exclusion(include=("organization", "organization"), exclude=()) == (
         False,
         True,
-        False,
         False,
         False,
     )
