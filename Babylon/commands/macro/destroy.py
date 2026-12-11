@@ -8,7 +8,6 @@ from Babylon.commands.api.organization import get_organization_api_instance
 from Babylon.commands.api.solution import get_solution_api_instance
 from Babylon.commands.api.workspace import get_workspace_api_instance
 from Babylon.commands.macro.helpers.common import resolve_inclusion_exclusion
-from Babylon.commands.macro.helpers.webapp import destroy_webapp
 from Babylon.commands.macro.helpers.workspace import (
     delete_api_resource,
     delete_kubernetes_resources,
@@ -29,16 +28,13 @@ def _build_targeted_resources(
     organization: bool,
     solution: bool,
     workspace: bool,
-    webapp: bool,
 ) -> list[tuple[str, str]]:
     """Map active resource flags to their (label, current-ID) pairs from the state."""
     api_state = state["services"]["api"]
-    webapp_state = state["services"].get("webapp", {})
     resource_map = [
         (organization, "Organization", api_state.get("organization_id")),
         (solution, "Solution", api_state.get("solution_id")),
         (workspace, "Workspace", api_state.get("workspace_id")),
-        (webapp, "Web App", webapp_state.get("webapp_name")),
     ]
     return [(label, value or "(NOT DEPLOYED)") for flag, label, value in resource_map if flag]
 
@@ -129,7 +125,6 @@ def _execute_destroy(
     organization: bool,
     solution: bool,
     workspace: bool,
-    webapp: bool,
 ) -> None:
     """Call the appropriate delete helpers for each resource flagged for destruction."""
     api_state = state["services"]["api"]
@@ -146,9 +141,6 @@ def _execute_destroy(
         api = get_organization_api_instance(config=config, keycloak_token=keycloak_token)
         delete_api_resource(api.delete_organization, "Organization", None, org_id, state, "organization_id")
 
-    if webapp:
-        destroy_webapp(state)
-
 
 def _is_full_destroy(state: dict) -> bool:
     """Return True when every tracked resource ID has been cleared from the state."""
@@ -158,7 +150,6 @@ def _is_full_destroy(state: dict) -> bool:
         not api_ids.get("organization_id")
         and not api_ids.get("solution_id")
         and not api_ids.get("workspace_id")
-        and not svc.get("webapp", {}).get("webapp_name", "")
         and not svc.get("postgres", {}).get("schema_name", "")
     )
 
@@ -208,12 +199,6 @@ def _print_destruction_summary(state: dict) -> None:
         color = "red" if status == "DELETED" else "green"
         echo(f"{style(f'{label_text:<20}:', fg='cyan', bold=True)} {style(status, fg=color)}")
 
-    webapp_id = services.get("webapp", {}).get("webapp_name")
-    label_text = "  • Webapp Name"
-    status = "DELETED" if not webapp_id else webapp_id
-    color = "red" if status == "DELETED" else "green"
-    echo(f"{style(f'{label_text:<20}:', fg='cyan', bold=True)} {style(status, fg=color)}")
-
     echo(style("\n✨ Cleanup process complete", fg="white", bold=True))
 
 
@@ -235,8 +220,8 @@ def destroy(state: dict, variables_files: tuple, include: tuple[str, ...], exclu
     """Macro Destroy"""
 
     env.set_variable_files(list(variables_files))
-    _, organization, solution, workspace, webapp = resolve_inclusion_exclusion(include, exclude)
-    targeted = _build_targeted_resources(state, organization, solution, workspace, webapp)
+    _, organization, solution, workspace = resolve_inclusion_exclusion(include, exclude)
+    targeted = _build_targeted_resources(state, organization, solution, workspace)
 
     if not _confirm_destroy(include, exclude, targeted, yes=yes):
         echo()
@@ -247,7 +232,7 @@ def destroy(state: dict, variables_files: tuple, include: tuple[str, ...], exclu
     echo(style(f"\n🔥 Starting Destruction Process in namespace: {env.environ_id}", bold=True, fg="red"))
     keycloak_token, config = get_keycloak_token()
 
-    _execute_destroy(state, config, keycloak_token, organization, solution, workspace, webapp)
+    _execute_destroy(state, config, keycloak_token, organization, solution, workspace)
 
     full_destroy = _is_full_destroy(state)
     _cleanup_local_state(state, full_destroy)

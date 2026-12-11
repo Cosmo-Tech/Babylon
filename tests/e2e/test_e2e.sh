@@ -19,6 +19,6 @@ babylon namespace get-contexts
 # Get version
 babylon api about
 
-babylon init azure superset
-babylon apply --exclude build --exclude webapp project
+babylon init superset
+babylon apply --exclude build project
 babylon destroy --yes

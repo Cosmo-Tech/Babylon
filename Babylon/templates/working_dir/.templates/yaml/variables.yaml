@@ -4,19 +4,19 @@
 # Compatible with Babylon v5.5.4
 # =========================================================
 # Organization
-organization_name: Babylon v5.5.4 Organization
+organization_name: Babylon v5.6.0 Organization
 # Solution
-solution_name: Babylon v5.5.4 Solution
+solution_name: Babylon v5.6.0 Solution
 simulator_repository: tenant-sphinx/brewerysamplesolution_simulator
-solution_description: Brewery Testing babylon v5.5.4 Solution PLT
+solution_description: Brewery Testing babylon v5.6.0 Solution PLT
 solution_key: breweryTesting
 simulator_version: 3.2.0
 # Workspace
-workspace_name: Babylon v5.5.4 workspace
+workspace_name: Babylon v5.6.0 workspace
 workspace_key: brewerytestingwork
 workspace_description: Testing workspace for the brewery web application
-# Power BI
-powerbi_workspace_name: Babylon v5.5.4 Power BI Brewery workspace
+# Power BI & Superset
+powerbi_workspace_name: Babylon v5.6.0 Power BI Brewery workspace
 powerbi_permissions:
   - identifier: "user.1@cosmotech.com"
     rights: Admin
@@ -24,11 +24,8 @@ powerbi_permissions:
   - identifier: "DevOps Team"
     rights: Admin
     type: Group
-# Webapp
-# These variables are used to render your Webapp.yaml manifest and can be mapped to the
-# terraform module variables (terraform.tfvars) used by the terraform-webapp module.
-# See the module's example tfvars for reference:
-# https://github.com/Cosmo-Tech/terraform-webapp/blob/main/terraform.tfvars
+
+superset_domain: 'https://superset-aks-dev-devops.azure.platform.cosmotech.com'
 
 # Build
 # CoSML project location supported formats:
@@ -38,22 +35,6 @@ powerbi_permissions:
 #   - SSH access: git@github.com:my_name/my_solution.git@branch_or_tag
 #   - HTTPS access: git+https://vcs.server/my_solution.git@branch_or_tag
 project_archive_url: git+https://github.com/Cosmo-Tech/brewery_sample_solution.git@main
-
-## VARIABLES EXAMPLE FOR AZURE
-cloud_provider: azure
-cluster_name: aks-dev-joy
-domain_zone: azure.platform.cosmotech.com
-tenant: sphinx
-webapp_name: business
-organization_id: o-xxxxxxxxxxx
-azure_subscription_id: a24b131f-bd0b-42e8-872a-bded9b91ab74
-azure_entra_tenant_id: e413b834-8be8-4822-a370-be619545cb49
-powerbi_app_deploy: false
-
-# Webapp module version pinned to a specific release of terraform-webapp.
-# Override with --tf-webapp-version on 'babylon init', or edit this value directly.
-# See available versions: https://github.com/Cosmo-Tech/terraform-webapp/releases
-tf_webapp_version: 1.2.0
 
 # Remote state
 remote: true
