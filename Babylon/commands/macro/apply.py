@@ -1,8 +1,10 @@
+from json import JSONDecodeError, dumps, loads
 from logging import getLogger
 from pathlib import Path as PathlibPath
 
 from click import Path as ClickPath
 from click import argument, command, echo, option, style
+from kubernetes.client import ApiException
 from yaml import safe_dump, safe_load
 
 from Babylon.commands.macro.build import build
@@ -49,6 +51,39 @@ def deploy_objects(objects: list, object_type: str, deploy_dir: PathlibPath):
             deploy_solution(namespace=namespace, file_content=content)
         elif object_type == "workspace":
             deploy_workspace(namespace=namespace, file_content=content, deploy_dir=deploy_dir)
+
+
+def update_webapp_organization_id(namespace: str, organization_id: str) -> None:
+    """Set ORGANIZATION_ID in the Web App GlobalConfiguration.json deployed by Terraform."""
+    config_key = "GlobalConfiguration.json"
+    try:
+        k8s_client = env.get_kubernetes_client()
+        configmaps = k8s_client.list_namespaced_config_map(namespace=namespace).items
+    except ApiException as e:
+        logger.error(f"  [bold red]✘[/bold red] Could not list ConfigMaps in namespace {namespace}: {e.reason}")
+        return
+
+    webapp_configmaps = [cm for cm in configmaps if cm.metadata.name.endswith("-configmap-config") and config_key in (cm.data or {})]
+    if not webapp_configmaps:
+        logger.error("  [bold red]✘[/bold red] Web App ConfigMap not found. Please deploy the Web App before babylon apply.")
+        return
+
+    for configmap in webapp_configmaps:
+        name = configmap.metadata.name
+        try:
+            config = loads(configmap.data[config_key])
+        except JSONDecodeError as e:
+            logger.error(f"  [bold red]✘[/bold red] Invalid {config_key} in ConfigMap {name}: {e}")
+            continue
+
+        config["ORGANIZATION_ID"] = organization_id
+        body = {"data": {config_key: dumps(config, indent=4)}}
+        try:
+            k8s_client.patch_namespaced_config_map(name=name, namespace=namespace, body=body)
+        except ApiException as e:
+            logger.error(f"  [bold red]✘[/bold red] Could not update ConfigMap {name}: {e.reason}")
+            continue
+        logger.info(f"  [green]✔[/green] Web App ConfigMap [cyan]{name}[/cyan] updated")
 
 
 def print_section(data: dict, highlight_urls: bool = False):
@@ -101,6 +136,9 @@ def apply(
     final_state = env.get_state_from_local()
     services = final_state.get("services", {})
     api_data = services.get("api", {})
+    organization_id = api_data.get("organization_id")
+    if organization_id:
+        update_webapp_organization_id(env.environ_id, organization_id)
     echo(style("\n📋 Deployment Summary", bold=True, fg="yellow"))
     print_section(api_data)
     echo(style("\n✨ Deployment process complete", fg="white", bold=True))
