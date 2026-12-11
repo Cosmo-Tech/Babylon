@@ -2,7 +2,6 @@ from logging import getLogger
 from pathlib import Path
 from shutil import copy
 
-import git
 from click import Choice, argument, command, echo, option, style
 
 from Babylon.utils.environment import Environment
@@ -12,9 +11,6 @@ env = Environment()
 
 # Constants
 
-_TF_WEBAPP_DIR = "terraform-webapp"
-_TF_WEBAPP_REPO_URL = "https://github.com/Cosmo-Tech/terraform-webapp.git"
-_TF_WEBAPP_DEFAULT_VERSION = "1.2.2"
 _VARIABLES_TEMPLATE = "variables.yaml"
 
 _WORKSPACE_TEMPLATES = {
@@ -43,39 +39,6 @@ def _get_provider_template(cloud_provider: str, filename: str) -> Path:
     return env.original_template_path / "yaml" / filename
 
 
-def _clone_webapp(tf_webapp_path: Path, version: str) -> None:
-    """Clone the Terraform WebApp repository at *version* into *tf_webapp_path*."""
-    logger.info(f"  [dim]→ Cloning Terraform WebApp module (version [cyan]{version}[/cyan])...[/dim]")
-    try:
-        git.Repo.clone_from(url=_TF_WEBAPP_REPO_URL, to_path=tf_webapp_path, branch=version)
-        if tf_webapp_path.exists():
-            logger.info(f"  [green]✔[/green] Terraform WebApp module cloned at version [cyan]{version}[/cyan]")
-        else:
-            logger.error("  [bold red]✘[/bold red] Terraform WebApp module was not created after cloning")
-    except git.GitError as exc:
-        logger.exception(f"  [bold red]✘[/bold red] Failed to clone Terraform repo: {exc}")
-
-
-def _ensure_webapp(tf_webapp_path: Path, version: str) -> None:
-    """Ensure *tf_webapp_path* exists at the requested *version*.
-
-    - If the directory does not exist, clone it and check out *version*.
-    - If it already exists, switch to *version* (no-op if already on it).
-    """
-    if tf_webapp_path.exists():
-        logger.info("  [green]✔[/green] Webapp directory [cyan]terraform-webapp[/cyan] already exists.")
-        try:
-            webapp_repo = git.Repo(path=tf_webapp_path)
-            webapp_repo.head.reference = version
-            webapp_repo.head.reset(index=True, working_tree=True)
-            logger.info(f"  [green]✔[/green] Terraform WebApp version set to [cyan]{version}[/cyan]")
-        except git.GitError as exc:
-            logger.exception(f"  [bold red]✘[/bold red] Could not switch terraform-webapp to version {version}: {exc}")
-    else:
-        logger.warning("  [bold yellow]![/bold yellow] Webapp directory not found")
-        _clone_webapp(tf_webapp_path, version)
-
-
 def _ensure_variables_file(variables_path: Path, variables_file: str, cloud_provider: str) -> None:
     """Log success when *variables_path* exists, otherwise copy the template."""
     if variables_path.exists():
@@ -99,20 +62,17 @@ def _scaffold_project(
     project_path: Path,
     variables_path: Path,
     variables_file: str,
-    tf_webapp_path: Path,
     cloud_provider: str,
     bi_provider: str,
-    tf_webapp_version: str,
 ) -> None:
     """Create the full project directory structure and copy all template files."""
     try:
         _create_project_dir(project_path)
-        _copy_yaml_templates(project_path, cloud_provider, bi_provider)
+        _copy_yaml_templates(project_path, bi_provider)
         _create_postgres_jobs(project_path)
         _create_postgres_scripts(project_path)
         _create_dashboard_dirs(project_path, bi_provider)
         _copy_variables_template(variables_path, variables_file, cloud_provider)
-        _ensure_webapp(tf_webapp_path, tf_webapp_version)
         _print_success_summary(project_path, variables_file)
     except OSError as exc:
         logger.error("  [bold red]✘[/bold red] An error occurred while scaffolding see babylon logs for details")
@@ -127,8 +87,8 @@ def _create_project_dir(project_path: Path) -> None:
         logger.error(f"  [bold red]✘[/bold red] Failed to create directory: {project_path}")
 
 
-def _copy_yaml_templates(project_path: Path, cloud_provider: str, bi_provider: str) -> None:
-    """Copy the YAML templates into the project directory, including provider-specific files."""
+def _copy_yaml_templates(project_path: Path, bi_provider: str) -> None:
+    """Copy the YAML templates into the project directory, including the BI-provider workspace file."""
     for filename in _PROJECT_YAML_FILES:
         src = env.original_template_path / "yaml" / filename
         if src.exists():
@@ -143,11 +103,6 @@ def _copy_yaml_templates(project_path: Path, cloud_provider: str, bi_provider: s
             dest_filename = f"Workspace_{bi_provider.lower()}.yaml"
             copy(src, project_path / dest_filename)
             logger.info(f"  [green]✔[/green] Generated [white]{dest_filename}[/white]")
-
-    webapp_src = _get_provider_template(cloud_provider, "Webapp.yaml")
-    if webapp_src.exists():
-        copy(webapp_src, project_path / "Webapp.yaml")
-        logger.info(f"  [green]✔[/green] Generated [white]Webapp.yaml[/white] (provider: {cloud_provider})")
 
 
 def _create_postgres_jobs(project_path: Path) -> None:
@@ -212,35 +167,26 @@ def _print_success_summary(project_path: Path, variables_file: str) -> None:
 @command()
 @option("--project-folder", default="project", help="Name of the project folder to create (default: 'project').")
 @option("--variables-file", default="variables.yaml", help="Name of the variables file (default: 'variables.yaml').")
-@option(
-    "--tf-webapp-version",
-    "tf_webapp_version",
-    default=_TF_WEBAPP_DEFAULT_VERSION,
-    show_default=True,
-    help=f"Version (tag) of the terraform-webapp module to clone/checkout. Default: {_TF_WEBAPP_DEFAULT_VERSION}.",
-)
 @argument("cloud_provider", type=Choice(["azure", "kob"], case_sensitive=False))
 @argument("bi_provider", type=Choice(["powerbi", "superset"], case_sensitive=False))
-def init(project_folder: str, variables_file: str, tf_webapp_version: str, cloud_provider: str, bi_provider: str):
+def init(project_folder: str, variables_file: str, cloud_provider: str, bi_provider: str):
     """
     Scaffolds a new Babylon project structure using YAML templates.
 
     arguments:
 
-      cloud_provider: Target cloud provider for webapp deployment (e.g. 'azure', 'kob').
+      cloud_provider: Target cloud provider used to select the variables template (e.g. 'azure', 'kob').
       bi_provider:    Target BI/Dashboard provider ('powerbi', 'superset'). Default: 'superset'.
     """
     cwd = Path.cwd()
     project_path = cwd / project_folder
     variables_path = cwd / variables_file
-    tf_webapp_path = cwd / _TF_WEBAPP_DIR
 
     # Validation mode: project folder already exists — check each component.
     if project_path.exists():
         logger.info(f"  [green]✔[/green] Project directory [cyan]{project_folder}[/cyan] already exists.")
-        _ensure_webapp(tf_webapp_path, tf_webapp_version)
         _ensure_variables_file(variables_path, variables_file, cloud_provider)
         return None
 
     # Scaffold mode: nothing exists yet — build everything from scratch.
-    _scaffold_project(project_path, variables_path, variables_file, tf_webapp_path, cloud_provider, bi_provider, tf_webapp_version)
+    _scaffold_project(project_path, variables_path, variables_file, cloud_provider, bi_provider)

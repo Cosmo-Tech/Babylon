@@ -107,7 +107,7 @@ workflows, and a lower-level **API** command tree for granular control.
 
 | Command | Description |
 | --- | --- |
-| `babylon init <cloud_provider> <bi_provider>` | Scaffold a new project structure (YAML manifests, variables file, dashboard folders, Terraform web app module). |
+| `babylon init <cloud_provider> <bi_provider>` | Scaffold a new project structure (YAML manifests, variables file, dashboard folders). |
 | `babylon apply <deploy_dir>` | Deploy organizations, solutions, workspaces, and web apps described in `<deploy_dir>`. |
 | `babylon destroy` | Tear down the resources tracked in the current state (requires confirmation, or `-y`). |
 | `babylon namespace use` | Switch to (or create) a context/tenant namespace used to isolate project state. |
@@ -155,11 +155,14 @@ babylon apply project/
 babylon apply --include workspace project/
 ```
 
-**Deploy everything except the web app:**
+**Deploy everything except the build:**
 
 ```bash
-babylon apply --exclude webapp project/
+babylon apply --exclude build project/
 ```
+
+> The Web App is no longer deployed by Babylon. It is managed and deployed independently
+> with Terraform ([terraform-webapp](https://github.com/Cosmo-Tech/terraform-webapp)).
 
 **Tear down a deployment without the confirmation prompt:**
 

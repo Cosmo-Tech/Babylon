@@ -8,7 +8,6 @@ from yaml import safe_dump, safe_load
 from Babylon.commands.macro.build import build
 from Babylon.commands.macro.deploy_organization import deploy_organization
 from Babylon.commands.macro.deploy_solution import deploy_solution
-from Babylon.commands.macro.deploy_webapp import deploy_webapp
 from Babylon.commands.macro.deploy_workspace import deploy_workspace
 from Babylon.commands.macro.helpers.common import resolve_inclusion_exclusion
 from Babylon.utils.decorators import injectcontext
@@ -18,7 +17,7 @@ logger = getLogger(__name__)
 env = Environment()
 
 
-def load_resources_from_files(files_to_deploy: list[PathlibPath]) -> tuple[list, list, list, list, list]:
+def load_resources_from_files(files_to_deploy: list[PathlibPath]) -> tuple[list, list, list, list]:
     resources = []
     for f in files_to_deploy:
         resource = {}
@@ -35,8 +34,7 @@ def load_resources_from_files(files_to_deploy: list[PathlibPath]) -> tuple[list,
     organizations = list(filter(lambda x: x.get("kind") == "Organization", resources))
     solutions = list(filter(lambda x: x.get("kind") == "Solution", resources))
     workspaces = list(filter(lambda x: x.get("kind") == "Workspace", resources))
-    webapps = list(filter(lambda x: x.get("kind") == "Webapp", resources))
-    return (builds, organizations, solutions, workspaces, webapps)
+    return (builds, organizations, solutions, workspaces)
 
 
 def deploy_objects(objects: list, object_type: str, deploy_dir: PathlibPath):
@@ -49,8 +47,6 @@ def deploy_objects(objects: list, object_type: str, deploy_dir: PathlibPath):
             deploy_organization(namespace=namespace, file_content=content)
         elif object_type == "solution":
             deploy_solution(namespace=namespace, file_content=content)
-        elif object_type == "webapp":
-            deploy_webapp(namespace=namespace, file_content=content)
         elif object_type == "workspace":
             deploy_workspace(namespace=namespace, file_content=content, deploy_dir=deploy_dir)
 
@@ -90,25 +86,21 @@ def apply(
     variables_files: tuple[PathlibPath, ...],
 ):
     """Macro Apply"""
-    build, organization, solution, workspace, webapp = resolve_inclusion_exclusion(include, exclude)
+    build, organization, solution, workspace = resolve_inclusion_exclusion(include, exclude)
     files_to_deploy = list(filter(lambda x: x.suffix in [".yaml", ".yml"], deploy_dir.iterdir()))
     env.set_variable_files(list(variables_files))
-    builds, organizations, solutions, workspaces, webapps = load_resources_from_files(files_to_deploy)
+    builds, organizations, solutions, workspaces = load_resources_from_files(files_to_deploy)
     if build:
         deploy_objects(builds, "build", deploy_dir)
     if organization:
         deploy_objects(organizations, "organization", deploy_dir)
     if solution:
         deploy_objects(solutions, "solution", deploy_dir)
-    if webapp:
-        deploy_objects(webapps, "webapp", deploy_dir)
     if workspace:
         deploy_objects(workspaces, "workspace", deploy_dir)
     final_state = env.get_state_from_local()
     services = final_state.get("services", {})
     api_data = services.get("api", {})
-    webapp_data = services.get("webapp", {})
     echo(style("\n📋 Deployment Summary", bold=True, fg="yellow"))
     print_section(api_data)
-    print_section(webapp_data)
     echo(style("\n✨ Deployment process complete", fg="white", bold=True))

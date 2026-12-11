@@ -247,10 +247,6 @@ class Environment(metaclass=SingletonMeta):
                         "solution_id": "",
                         "workspace_id": "",
                     },
-                    "webapp": {
-                        "webapp_name": "",
-                        "webapp_url": "",
-                    },
                     "postgres": {
                         "schema_name": "",
                         "provider": "",
@@ -285,10 +281,6 @@ class Environment(metaclass=SingletonMeta):
                         "organization_id": "",
                         "solution_id": "",
                         "workspace_id": "",
-                    },
-                    "webapp": {
-                        "webapp_name": "",
-                        "webapp_url": "",
                     },
                     "postgres": {
                         "schema_name": "",
