@@ -20,5 +20,5 @@ babylon namespace get-contexts
 babylon api about
 
 babylon init azure superset
-babylon apply --exclude build --exclude webapp project
+babylon apply --exclude build project
 babylon destroy --yes

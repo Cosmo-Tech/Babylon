@@ -24,12 +24,6 @@ powerbi_permissions:
   - identifier: "DevOps Team"
     rights: Admin
     type: Group
-# Webapp
-# These variables are used to render your Webapp.yaml manifest and can be mapped to the
-# terraform module variables (terraform.tfvars) used by the terraform-webapp module.
-# See the module's example tfvars for reference:
-# https://github.com/Cosmo-Tech/terraform-webapp/blob/main/terraform.tfvars
-
 # Build
 # CoSML project location supported formats:
 # - Local folder: file:///home/me/cosml_project
@@ -38,21 +32,6 @@ powerbi_permissions:
 #   - SSH access: git@github.com:my_name/my_solution.git@branch_or_tag
 #   - HTTPS access: git+https://vcs.server/my_solution.git@branch_or_tag
 project_archive_url: git+https://github.com/Cosmo-Tech/brewery_sample_solution.git@main
-
-## VARIABLES EXAMPLE FOR KOB (= On-Premise)
-cloud_provider: kob
-cluster_name: kubernetes
-domain_zone: onpremise.platform.cosmotech.com
-tenant: sphinx
-webapp_name: business
-organization_id: o-xxxxxxxxxxxx
-azure_entra_tenant_id: e413b834-8be8-4822-a370-be619545cb49
-state_host: https://cosmotechstates.onpremise.platform.cosmotech.com
-
-# Webapp module version pinned to a specific release of terraform-webapp.
-# Override with --tf-webapp-version on 'babylon init', or edit this value directly.
-# See available versions: https://github.com/Cosmo-Tech/terraform-webapp/releases
-tf_webapp_version: 1.2.0
 
 # Remote state
 remote: true
