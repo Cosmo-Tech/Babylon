@@ -25,21 +25,16 @@ _PROJECT_YAML_FILES = [
 
 # Dashboard sub-directories to scaffold under <project>/dashboard/
 _SUPPORTED_BI_PROVIDERS = {"powerbi", "superset"}
-_SUPPORTED_CLOUD_PROVIDERS = {"azure", "kob"}
 
 # Private helpers
 
 
-def _get_provider_template(cloud_provider: str, filename: str) -> Path:
-    """Return the template path for *filename* scoped to *cloud_provider* when available,
-    falling back to the shared yaml directory otherwise."""
-    provider = cloud_provider.lower()
-    if provider in _SUPPORTED_CLOUD_PROVIDERS:
-        return env.original_template_path / "yaml" / provider / filename
-    return env.original_template_path / "yaml" / filename
+def _get_variables_template() -> Path:
+    """Return the path of the shared variables template."""
+    return env.original_template_path / "yaml" / _VARIABLES_TEMPLATE
 
 
-def _ensure_variables_file(variables_path: Path, variables_file: str, cloud_provider: str) -> None:
+def _ensure_variables_file(variables_path: Path, variables_file: str) -> None:
     """Log success when *variables_path* exists, otherwise copy the template."""
     if variables_path.exists():
         logger.info(f"  [green]✔[/green] Variables file [cyan]{variables_file}[/cyan] already exists.")
@@ -48,8 +43,7 @@ def _ensure_variables_file(variables_path: Path, variables_file: str, cloud_prov
     logger.warning("  [bold yellow]![/bold yellow] Variables file not found")
     logger.info("  [dim]→ Generating variables file from template...[/dim]")
     try:
-        variables_template = _get_provider_template(cloud_provider, _VARIABLES_TEMPLATE)
-        copy(variables_template, variables_path)
+        copy(_get_variables_template(), variables_path)
         if variables_path.exists():
             logger.info(f"  [green]✔[/green] Generated [cyan]{variables_file}[/cyan]")
         else:
@@ -62,7 +56,6 @@ def _scaffold_project(
     project_path: Path,
     variables_path: Path,
     variables_file: str,
-    cloud_provider: str,
     bi_provider: str,
 ) -> None:
     """Create the full project directory structure and copy all template files."""
@@ -72,7 +65,7 @@ def _scaffold_project(
         _create_postgres_jobs(project_path)
         _create_postgres_scripts(project_path)
         _create_dashboard_dirs(project_path, bi_provider)
-        _copy_variables_template(variables_path, variables_file, cloud_provider)
+        _copy_variables_template(variables_path, variables_file)
         _print_success_summary(project_path, variables_file)
     except OSError as exc:
         logger.error("  [bold red]✘[/bold red] An error occurred while scaffolding see babylon logs for details")
@@ -147,11 +140,10 @@ def _create_dashboard_dirs(project_path: Path, bi_provider: str) -> None:
         logger.error(f"  [bold red]✘[/bold red] Failed to create directory: dashboard/{provider}")
 
 
-def _copy_variables_template(variables_path: Path, variables_file: str, cloud_provider: str) -> None:
-    variables_template = _get_provider_template(cloud_provider, _VARIABLES_TEMPLATE)
-    copy(variables_template, variables_path)
+def _copy_variables_template(variables_path: Path, variables_file: str) -> None:
+    copy(_get_variables_template(), variables_path)
     if variables_path.exists():
-        logger.info(f"  [green]✔[/green] Generated [white]{variables_file}[/white] (provider: {cloud_provider})")
+        logger.info(f"  [green]✔[/green] Generated [white]{variables_file}[/white]")
     else:
         logger.error(f"  [bold red]✘[/bold red] Failed to generate [white]{variables_file}[/white]")
 
@@ -167,15 +159,12 @@ def _print_success_summary(project_path: Path, variables_file: str) -> None:
 @command()
 @option("--project-folder", default="project", help="Name of the project folder to create (default: 'project').")
 @option("--variables-file", default="variables.yaml", help="Name of the variables file (default: 'variables.yaml').")
-@argument("cloud_provider", type=Choice(["azure", "kob"], case_sensitive=False))
 @argument("bi_provider", type=Choice(["powerbi", "superset"], case_sensitive=False))
-def init(project_folder: str, variables_file: str, cloud_provider: str, bi_provider: str):
+def init(project_folder: str, variables_file: str, bi_provider: str):
     """
     Scaffolds a new Babylon project structure using YAML templates.
 
     arguments:
-
-      cloud_provider: Target cloud provider used to select the variables template (e.g. 'azure', 'kob').
       bi_provider:    Target BI/Dashboard provider ('powerbi', 'superset'). Default: 'superset'.
     """
     cwd = Path.cwd()
@@ -185,8 +174,8 @@ def init(project_folder: str, variables_file: str, cloud_provider: str, bi_provi
     # Validation mode: project folder already exists — check each component.
     if project_path.exists():
         logger.info(f"  [green]✔[/green] Project directory [cyan]{project_folder}[/cyan] already exists.")
-        _ensure_variables_file(variables_path, variables_file, cloud_provider)
+        _ensure_variables_file(variables_path, variables_file)
         return None
 
     # Scaffold mode: nothing exists yet — build everything from scratch.
-    _scaffold_project(project_path, variables_path, variables_file, cloud_provider, bi_provider)
+    _scaffold_project(project_path, variables_path, variables_file, bi_provider)

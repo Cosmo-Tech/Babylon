@@ -162,7 +162,7 @@ babylon apply --exclude build project/
 ```
 
 > The Web App is no longer deployed by Babylon. It is managed and deployed independently
-> with Terraform ([terraform-webapp](https://github.com/Cosmo-Tech/terraform-webapp)).
+> with Terraform ([terraform-tenant](https://github.com/Cosmo-Tech/terraform-tenant)).
 
 **Tear down a deployment without the confirmation prompt:**
 
