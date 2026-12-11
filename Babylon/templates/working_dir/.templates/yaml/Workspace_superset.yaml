@@ -35,7 +35,7 @@ spec:
             - full_demo
             - standalone
         charts:
-          supersetDomain: 'https://superset-{{cluster_name}}.{{domain_zone}}'
+          supersetDomain: "{{superset_domain}}"
           dashboards:
             - id: '{{qadashboardsatisfaction}}'
               width: 100%
