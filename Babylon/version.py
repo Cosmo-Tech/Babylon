@@ -1,4 +1,4 @@
-VERSION = "5.5.7"
+VERSION = "5.6.0"
 
 
 def get_version():

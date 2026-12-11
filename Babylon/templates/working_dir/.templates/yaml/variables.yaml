@@ -15,7 +15,7 @@ simulator_version: 3.2.0
 workspace_name: Babylon v5.6.0 workspace
 workspace_key: brewerytestingwork
 workspace_description: Testing workspace for the brewery web application
-# Power BI
+# Power BI & Superset
 powerbi_workspace_name: Babylon v5.6.0 Power BI Brewery workspace
 powerbi_permissions:
   - identifier: "user.1@cosmotech.com"
@@ -24,6 +24,9 @@ powerbi_permissions:
   - identifier: "DevOps Team"
     rights: Admin
     type: Group
+
+superset_domain: 'https://superset-aks-dev-devops.azure.platform.cosmotech.com'
+
 # Build
 # CoSML project location supported formats:
 # - Local folder: file:///home/me/cosml_project
