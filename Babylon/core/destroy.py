@@ -4,8 +4,6 @@ Destroy works only from the state: the state tells which ids exist, the selectio
 (include/exclude) tells which of them the user wants to delete.
 """
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 from dataclasses import dataclass
 
