@@ -13,8 +13,6 @@ The method is selected with BABYLON_K8S_AUTH:
 
 """
 
-from __future__ import annotations
-
 import os
 from collections.abc import Mapping
 

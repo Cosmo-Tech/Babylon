@@ -13,8 +13,6 @@ Three problems of the  CLI are handled here:
    failed, or was skipped.
 """
 
-from __future__ import annotations
-
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
