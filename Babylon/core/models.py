@@ -48,7 +48,7 @@ class ResourceStatus(StrEnum):
     SKIPPED = "skipped"
 
 
-@dataclass
+@dataclass(frozen=True)
 class ResourceOutcome:
     """What happened to one manifest file."""
 
@@ -58,7 +58,7 @@ class ResourceOutcome:
     error: str | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class ApplyResult:
     context: str
     tenant: str
@@ -70,7 +70,7 @@ class ApplyResult:
         return all(resource.status == ResourceStatus.SUCCEEDED for resource in self.resources)
 
 
-@dataclass
+@dataclass(frozen=True)
 class DestroyOutcome:
     """What happened to one resource during destroy."""
 
@@ -80,7 +80,7 @@ class DestroyOutcome:
     error: str | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class DestroyResult:
     context: str
     tenant: str

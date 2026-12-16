@@ -130,18 +130,20 @@ def apply(options: ApplyOptions, deployers: Mapping[str, Deployer] | None = None
     deployers = deployers if deployers is not None else default_deployers()
 
     # 2. Execute, one outcome per manifest.
-    result = ApplyResult(context=options.context, tenant=options.tenant)
+    resources = []
+    failed = False
     with _bound_environment(options.context, options.tenant, options.variable_files):
         for manifest in plan:
-            if options.fail_fast and not result.succeeded:
-                result.resources.append(
+            if options.fail_fast and failed:
+                resources.append(
                     ResourceOutcome(manifest.resource, manifest.path.name, ResourceStatus.SKIPPED, "previous resource failed")
                 )
                 continue
             error = _run_one(deployers[manifest.resource], manifest, Path(options.deploy_dir))
+            failed = failed or bool(error)
             status = ResourceStatus.FAILED if error else ResourceStatus.SUCCEEDED
-            result.resources.append(ResourceOutcome(manifest.resource, manifest.path.name, status, error))
-    return result
+            resources.append(ResourceOutcome(manifest.resource, manifest.path.name, status, error))
+    return ApplyResult(context=options.context, tenant=options.tenant, resources=resources)
 
 
 # destroy
@@ -241,30 +243,28 @@ def destroy(
     """
 
     selected = resolve_resources(options.include, options.exclude)
-    result = DestroyResult(context=options.context, tenant=options.tenant)
 
     with _bound_environment(options.context, options.tenant, options.variable_files) as env:
         state = env.retrieve_state_func()
         plan = plan_destroy(state, selected)
-        result.state = state
 
         # Nothing deployed in the selection: no question, no deletion, state untouched.
         if not any(target.deployed for target in plan):
-            result.resources = [DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed") for target in plan]
-            result.nothing_to_destroy = True
-            return result
+            skipped = [DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed") for target in plan]
+            return DestroyResult(options.context, options.tenant, resources=skipped, nothing_to_destroy=True, state=state)
 
         # Ask before deleting.
         if confirm is not None and not confirm(plan):
-            result.cancelled = True
-            return result
+            return DestroyResult(options.context, options.tenant, cancelled=True, state=state)
 
         # Delete, one outcome per resource.
         deleters = deleters if deleters is not None else default_deleters()
+        resources = []
+        failed = False
         for target in plan:
             if not target.deployed:
                 outcome = DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed")
-            elif options.fail_fast and not result.succeeded:
+            elif options.fail_fast and failed:
                 outcome = DestroyOutcome(target.resource, target.resource_id, ResourceStatus.SKIPPED, "previous resource failed")
             else:
                 _, error = _guarded(lambda t=target: deleters[t.resource](state), target.label)
@@ -272,11 +272,12 @@ def destroy(
                 if not error and resource_id(state, target.resource):
                     error = "still present in state after deletion, see logs"
 
+                failed = failed or bool(error)
                 status = ResourceStatus.FAILED if error else ResourceStatus.SUCCEEDED
                 outcome = DestroyOutcome(target.resource, target.resource_id, status, error)
 
-            result.resources.append(outcome)
+            resources.append(outcome)
 
         # Persist what really happened (also after a failure: deleted ids must not come back).
         _save_state(env, state)
-    return result
+    return DestroyResult(options.context, options.tenant, resources=resources, state=state)
