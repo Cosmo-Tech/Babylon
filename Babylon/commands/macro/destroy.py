@@ -4,14 +4,7 @@ from pathlib import Path as PathlibPath
 from click import ClickException, command, confirm, echo, option, style
 from click import Path as ClickPath
 
-from Babylon.commands.api.workspace import get_workspace_api_instance
 from Babylon.commands.macro.helpers.common import validate_inclusion_exclusion
-from Babylon.commands.macro.helpers.workspace import (
-    delete_api_resource,
-    delete_kubernetes_resources,
-    destroy_postgres_schema,
-)
-from Babylon.commands.macro.helpers.workspace.superset_helper import destroy_dashboard_assets
 from Babylon.core.destroy import DestroyTarget
 from Babylon.core.errors import InvalidOptionsError
 from Babylon.core.models import DestroyOptions, ResourceStatus
@@ -80,32 +73,6 @@ def _confirm_destroy(
         style("  Continue with destruction?", fg="white", bold=True),
         default=False,
     )
-
-
-def _destroy_workspace_resources(state: dict, config: dict, keycloak_token: str, org_id: str) -> None:
-    """Delete all workspace-level resources: Postgres schema, Kubernetes resources,
-    dataviz provider assets (Superset or Power BI), and the Workspace API object."""
-    api_state = state["services"]["api"]
-    schema_state = state["services"]["postgres"]
-
-    # The provider is persisted at deploy time so the correct host/identities
-    # (in-cluster for Superset, external Azure PostgreSQL for Power BI) are
-    # used for teardown.
-    provider = (schema_state.get("provider") or "powerbi").strip().lower()
-
-    destroy_postgres_schema(schema_state["schema_name"], state, provider=provider)
-    state["services"]["postgres"]["provider"] = ""
-    delete_kubernetes_resources(
-        namespace=env.environ_id,
-        organization_id=org_id,
-        workspace_id=api_state["workspace_id"],
-    )
-
-    if not destroy_dashboard_assets(provider, state, config):
-        logger.warning(f"  [yellow]⚠[/yellow] Dataviz ('{provider}') asset cleanup was not fully successful")
-
-    api = get_workspace_api_instance(config=config, keycloak_token=keycloak_token)
-    delete_api_resource(api.delete_workspace, "Workspace", org_id, api_state["workspace_id"], state, "workspace_id")
 
 
 def _print_destruction_summary(state: dict) -> None:
