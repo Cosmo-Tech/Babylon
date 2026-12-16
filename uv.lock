@@ -567,7 +567,7 @@ requires-dist = [
     { name = "click" },
     { name = "click-log" },
     { name = "cosmotech-api", specifier = "==5.5.0" },
-    { name = "cosmotech-modeling-api", specifier = "==12.4.0" },
+    { name = "cosmotech-modeling-api", specifier = "==12.5.0" },
     { name = "cryptography" },
     { name = "dynaconf" },
     { name = "flatten-json" },
@@ -599,7 +599,7 @@ doc = [
 
 [[package]]
 name = "cosmotech-modeling-api"
-version = "12.4.0"
+version = "12.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
@@ -607,9 +607,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4e/3f/3d1a0f391bcb3efe1979418a8b99a49b682bde88eb9d10be5efe3bcff1ab/cosmotech_modeling_api-12.4.0.tar.gz", hash = "sha256:4f8bb95ac3ec251b5c5b077ebfd6b1654e65a336c089ee186ee0b969a0db6582", size = 55861, upload-time = "2026-10-19T13:21:07.066Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c5/cc/1723201e505f5ada16e62542049f387e4ed36a71ea7d44a3a75fee7c9b01/cosmotech_modeling_api-12.5.0.tar.gz", hash = "sha256:eec19fbdeda626458d8fc4f08174986121ff4fc73e615cdddbd762cdf126dfb1", size = 55840, upload-time = "2026-12-16T13:44:06.64Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b8/b9/8df0ccec1c1280e133b013ae6c6444a9d568fc06d4cfc667c60f6c908903/cosmotech_modeling_api-12.4.0-py3-none-any.whl", hash = "sha256:4a2b46ec2d9f3e16ae9d93247fdf3808deebfb5bdb0c7d362f2fd623b5c1c07a", size = 75990, upload-time = "2026-10-19T13:21:05.499Z" },
+    { url = "https://files.pythonhosted.org/packages/42/0e/07b7276b5db8f2ea2f8eb1626c4aa03d221d24bb15d7029e8d5715b49369/cosmotech_modeling_api-12.5.0-py3-none-any.whl", hash = "sha256:f322f0029febd697e8912882a6b609573159a8cdace60f867ec0ee03f5bdb0a8", size = 76005, upload-time = "2026-12-16T13:44:05.481Z" },
 ]
 
 [[package]]
