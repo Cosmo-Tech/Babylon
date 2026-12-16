@@ -160,9 +160,9 @@ def default_deleters() -> dict[str, Deleter]:
 
     from Babylon.commands.api.organization import get_organization_api_instance
     from Babylon.commands.api.solution import get_solution_api_instance
-    from Babylon.commands.macro.destroy import _destroy_workspace_resources
     from Babylon.commands.macro.helpers.webapp import destroy_webapp
     from Babylon.commands.macro.helpers.workspace import delete_api_resource
+    from Babylon.commands.macro.helpers.workspace.destroy_helper import destroy_workspace
     from Babylon.utils.credentials import get_keycloak_token
 
     creds: dict = {}
@@ -183,7 +183,7 @@ def default_deleters() -> dict[str, Deleter]:
 
     def delete_workspace(state: dict) -> None:
         token, config = credentials()
-        _destroy_workspace_resources(state, config, token, org_id(state))
+        destroy_workspace(state, config, token, org_id(state))
 
     def delete_organization(state: dict) -> None:
         token, config = credentials()
