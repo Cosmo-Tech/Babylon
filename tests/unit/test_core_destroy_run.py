@@ -82,7 +82,7 @@ def read_state(setup) -> dict:
 
 def test_full_destroy_in_order_and_removes_state_file(setup):
     calls = []
-    result = destroy(options(setup), deleters=fake_deleters(calls))
+    result = destroy(Environment(), options(setup), deleters=fake_deleters(calls))
     assert calls == ["solution", "workspace", "organization", "webapp"]
     assert all(r.status == ResourceStatus.SUCCEEDED for r in result.resources)
     assert result.succeeded
@@ -91,7 +91,7 @@ def test_full_destroy_in_order_and_removes_state_file(setup):
 
 def test_partial_destroy_keeps_other_ids_in_state(setup):
     calls = []
-    result = destroy(options(setup, include=("workspace",)), deleters=fake_deleters(calls))
+    result = destroy(Environment(), options(setup, include=("workspace",)), deleters=fake_deleters(calls))
     assert calls == ["workspace"]
     assert result.succeeded
     api = read_state(setup)["services"]["api"]
@@ -105,7 +105,7 @@ def test_confirm_refused_touches_nothing(setup):
         seen.extend(t.resource for t in plan)
         return False
 
-    result = destroy(options(setup), confirm=refuse, deleters=fake_deleters(calls))
+    result = destroy(Environment(), options(setup), confirm=refuse, deleters=fake_deleters(calls))
     assert result.cancelled and not result.succeeded
     assert seen == ["solution", "workspace", "organization", "webapp"]
     assert calls == []
@@ -115,7 +115,12 @@ def test_confirm_refused_touches_nothing(setup):
 def test_orphan_check_runs_before_confirm(setup):
     asked = []
     with pytest.raises(InvalidOptionsError, match="while keeping workspace"):
-        destroy(options(setup, exclude=("workspace",)), confirm=lambda p: asked.append(p) or True, deleters=fake_deleters([]))
+        destroy(
+            Environment(),
+            options(setup, exclude=("workspace",)),
+            confirm=lambda p: asked.append(p) or True,
+            deleters=fake_deleters([]),
+        )
     assert asked == []  # the user is not even asked
 
 
@@ -124,7 +129,7 @@ def test_not_deployed_resource_is_skipped(setup):
     state["services"]["webapp"]["webapp_name"] = ""
     setup["state_file"].write_text(yaml.dump(state))
     calls = []
-    result = destroy(options(setup), deleters=fake_deleters(calls))
+    result = destroy(Environment(), options(setup), deleters=fake_deleters(calls))
     assert "webapp" not in calls
     assert (result.resources[-1].status, result.resources[-1].error) == (ResourceStatus.SKIPPED, "not deployed")
     assert result.succeeded
@@ -133,7 +138,7 @@ def test_not_deployed_resource_is_skipped(setup):
 def test_nothing_deployed_asks_nothing_and_touches_nothing(setup):
     setup["state_file"].unlink()  # no state file = empty state
     calls, asked = [], []
-    result = destroy(options(setup), confirm=lambda p: asked.append(p) or True, deleters=fake_deleters(calls))
+    result = destroy(Environment(), options(setup), confirm=lambda p: asked.append(p) or True, deleters=fake_deleters(calls))
     assert result.nothing_to_destroy and result.succeeded
     assert asked == [] and calls == []
     assert all(r.status == ResourceStatus.SKIPPED for r in result.resources)
@@ -150,7 +155,7 @@ def test_nothing_deployed_asks_nothing_and_touches_nothing(setup):
 )
 def test_failure_stops_and_state_keeps_what_was_not_deleted(setup, behaviour, expected_error):
     calls = []
-    result = destroy(options(setup), deleters=fake_deleters(calls, {"workspace": behaviour}))
+    result = destroy(Environment(), options(setup), deleters=fake_deleters(calls, {"workspace": behaviour}))
     assert calls == ["solution", "workspace"]  # fail_fast: organization never deleted
     assert [r.status for r in result.resources] == [
         ResourceStatus.SUCCEEDED,

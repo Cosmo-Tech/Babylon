@@ -121,6 +121,7 @@ def destroy(variables_files: tuple, include: tuple[str, ...], exclude: tuple[str
 
     try:
         result = core_destroy(
+            env,
             DestroyOptions(
                 context=env.context_id,
                 tenant=env.environ_id,
