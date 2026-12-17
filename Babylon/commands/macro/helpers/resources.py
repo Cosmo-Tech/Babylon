@@ -12,7 +12,7 @@ from Babylon.commands.macro.deploy_workspace import deploy_workspace
 from Babylon.commands.macro.helpers.webapp import destroy_webapp
 from Babylon.commands.macro.helpers.workspace import delete_api_resource
 from Babylon.commands.macro.helpers.workspace.destroy_helper import destroy_workspace
-from Babylon.core.operations import Deleter, Deployer
+from Babylon.core import Deleter, Deployer
 from Babylon.utils.credentials import get_keycloak_token
 
 

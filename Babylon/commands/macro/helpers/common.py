@@ -18,8 +18,7 @@ from cosmotech_api.models.solution_security import SolutionSecurity
 from cosmotech_api.models.workspace_access_control import WorkspaceAccessControl
 from cosmotech_api.models.workspace_security import WorkspaceSecurity
 
-from Babylon.core.errors import ConflictingSelectionError, UnknownResourceError
-from Babylon.core.selection import ALLOWED_RESOURCES, resolve_resources
+from Babylon.core import ALLOWED_RESOURCES, ConflictingSelectionError, UnknownResourceError, resolve_resources
 
 logger = getLogger(__name__)
 
