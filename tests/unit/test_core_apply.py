@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from Babylon.core import operations
+from Babylon.commands.macro import apply as apply_command
 from Babylon.core.errors import InvalidOptionsError, OperationInProgressError, UnknownResourceError
 from Babylon.core.models import ApplyOptions, ResourceStatus
 from Babylon.core.operations import apply
@@ -200,7 +200,7 @@ def cli(project, monkeypatch):
 
 def test_cli_apply_uses_core(cli, monkeypatch):
     calls = []
-    monkeypatch.setattr(operations, "default_deployers", lambda: fake_deployers(calls))
+    monkeypatch.setattr(apply_command, "default_deployers", lambda: fake_deployers(calls))
     res = cli("--exclude", "workspace")
     assert res.exit_code == 0, res.output
     assert calls == ["organization", "solution"]
@@ -209,7 +209,7 @@ def test_cli_apply_uses_core(cli, monkeypatch):
 
 def test_cli_apply_exits_1_when_a_resource_fails(cli, monkeypatch):
     calls = []
-    monkeypatch.setattr(operations, "default_deployers", lambda: fake_deployers(calls, {"solution": CommandResponse.fail}))
+    monkeypatch.setattr(apply_command, "default_deployers", lambda: fake_deployers(calls, {"solution": CommandResponse.fail}))
     res = cli()
     assert calls == ["organization", "solution"]
     assert res.exit_code == 1

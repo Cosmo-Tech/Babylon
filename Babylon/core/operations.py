@@ -66,26 +66,6 @@ def _bound_environment(context: str, tenant: str, variable_files: tuple[Path, ..
         _operation_lock.release()
 
 
-def default_deployers() -> dict[str, Deployer]:
-    """The real Babylon deployers (imported lazily: they pull heavy SDKs)."""
-
-    from Babylon.commands.macro.build import build
-    from Babylon.commands.macro.deploy_organization import deploy_organization
-    from Babylon.commands.macro.deploy_solution import deploy_solution
-    from Babylon.commands.macro.deploy_webapp import deploy_webapp
-    from Babylon.commands.macro.deploy_workspace import deploy_workspace
-
-    return {
-        "build": lambda manifest, deploy_dir: build(namespace=manifest.namespace, file_content=manifest.content),
-        "organization": lambda manifest, deploy_dir: deploy_organization(namespace=manifest.namespace, file_content=manifest.content),
-        "solution": lambda manifest, deploy_dir: deploy_solution(namespace=manifest.namespace, file_content=manifest.content),
-        "webapp": lambda manifest, deploy_dir: deploy_webapp(namespace=manifest.namespace, file_content=manifest.content),
-        "workspace": lambda manifest, deploy_dir: deploy_workspace(
-            namespace=manifest.namespace, file_content=manifest.content, deploy_dir=deploy_dir
-        ),
-    }
-
-
 def _guarded(call: Callable[[], Any], name: str) -> tuple[Any, str | None]:
     """Run call(), turn sys.exit() and exceptions into an error message instead of crashing."""
 
@@ -109,7 +89,7 @@ def _run_one(deployer: Deployer, manifest: Manifest, deploy_dir: Path) -> str | 
     return None
 
 
-def apply(options: ApplyOptions, deployers: Mapping[str, Deployer] | None = None) -> ApplyResult:
+def apply(options: ApplyOptions, deployers: Mapping[str, Deployer]) -> ApplyResult:
     """Deploy the manifests of `options.deploy_dir` (equivalent of `babylon apply`).
 
     With `options.fail_fast` (default), the first failure stops the run and the
@@ -117,7 +97,7 @@ def apply(options: ApplyOptions, deployers: Mapping[str, Deployer] | None = None
 
     Args:
         options: explicit inputs.
-        deployers: optional replacement of the real deployers (used by tests).
+        deployers: one deployer per resource kind.
 
     Raises:
         InvalidOptionsError: bad include/exclude, missing directory, unreadable manifest
@@ -127,7 +107,6 @@ def apply(options: ApplyOptions, deployers: Mapping[str, Deployer] | None = None
     # 1. Validate and plan: no side effect yet.
     selected = resolve_resources(options.include, options.exclude)
     plan = plan_apply(load_manifests(options.deploy_dir), selected)
-    deployers = deployers if deployers is not None else default_deployers()
 
     # 2. Execute, one outcome per manifest.
     resources = []
@@ -155,49 +134,6 @@ Deleter = Callable[[dict], Any]
 Confirm = Callable[[list[DestroyTarget]], bool]
 
 
-def default_deleters() -> dict[str, Deleter]:
-    """The real Babylon deleters (imported lazily). Credentials are fetched once, on first use."""
-
-    from Babylon.commands.api.organization import get_organization_api_instance
-    from Babylon.commands.api.solution import get_solution_api_instance
-    from Babylon.commands.macro.helpers.webapp import destroy_webapp
-    from Babylon.commands.macro.helpers.workspace import delete_api_resource
-    from Babylon.commands.macro.helpers.workspace.destroy_helper import destroy_workspace
-    from Babylon.utils.credentials import get_keycloak_token
-
-    creds: dict = {}
-
-    def credentials() -> tuple[str, dict]:
-        if not creds:
-            creds["token"], creds["config"] = get_keycloak_token()
-        return creds["token"], creds["config"]
-
-    def org_id(state: dict) -> str:
-        return state["services"]["api"]["organization_id"]
-
-    def delete_solution(state: dict) -> None:
-        token, config = credentials()
-        api = get_solution_api_instance(config=config, keycloak_token=token)
-        sol_id = state["services"]["api"]["solution_id"]
-        delete_api_resource(api.delete_solution, "Solution", org_id(state), sol_id, state, "solution_id")
-
-    def delete_workspace(state: dict) -> None:
-        token, config = credentials()
-        destroy_workspace(state, config, token, org_id(state))
-
-    def delete_organization(state: dict) -> None:
-        token, config = credentials()
-        api = get_organization_api_instance(config=config, keycloak_token=token)
-        delete_api_resource(api.delete_organization, "Organization", None, org_id(state), state, "organization_id")
-
-    return {
-        "solution": delete_solution,
-        "workspace": delete_workspace,
-        "organization": delete_organization,
-        "webapp": destroy_webapp,
-    }
-
-
 def _save_state(env: Environment, state: dict) -> None:
     """Persist the state after destroy: removed when everything is gone, updated otherwise.
 
@@ -221,20 +157,16 @@ def _save_state(env: Environment, state: dict) -> None:
             env.store_state_in_kubernetes(state=state)
 
 
-def destroy(
-    options: DestroyOptions,
-    confirm: Confirm | None = None,
-    deleters: Mapping[str, Deleter] | None = None,
-) -> DestroyResult:
+def destroy(options: DestroyOptions, deleters: Mapping[str, Deleter], confirm: Confirm | None = None) -> DestroyResult:
     """Destroy the resources recorded in the state (equivalent of `babylon destroy`).
 
     Steps: load state -> plan (validation) -> confirm -> delete in DESTROY_ORDER -> save state.
 
     Args:
         options: explicit inputs.
+        deleters: one deleter per resource kind.
         confirm: called with the plan before deleting anything; returning False cancels.
             None = no question asked (the API confirms in the request itself).
-        deleters: optional replacement of the real deleters (used by tests).
 
     Raises:
         InvalidOptionsError: bad include/exclude, or a parent would be destroyed while a
@@ -258,7 +190,6 @@ def destroy(
             return DestroyResult(options.context, options.tenant, cancelled=True, state=state)
 
         # Delete, one outcome per resource.
-        deleters = deleters if deleters is not None else default_deleters()
         resources = []
         failed = False
         for target in plan:
