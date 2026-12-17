@@ -13,12 +13,7 @@ class InvalidOptionsError(BabylonError, ValueError):
 
 
 class OperationInProgressError(BabylonError):
-    """Another Babylon operation is already running in this process.
-
-    Babylon stores the current context/tenant/variable files in the process-wide
-    `Environment` singleton, so two operations in the same process would overwrite
-    each other. Only one operation per process is allowed.
-    """
+    """Another Babylon operation is already running on the same context/tenant."""
 
 
 class ConflictingSelectionError(InvalidOptionsError):

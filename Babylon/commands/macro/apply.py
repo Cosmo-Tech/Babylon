@@ -54,6 +54,7 @@ def apply(
     validate_inclusion_exclusion(include, exclude)  # same CLI messages as before (click.Abort)
     try:
         result = core_apply(
+            env,
             ApplyOptions(
                 deploy_dir=deploy_dir,
                 context=env.context_id,

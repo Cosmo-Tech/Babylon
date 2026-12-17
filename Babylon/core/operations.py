@@ -1,10 +1,10 @@
 """Babylon operations, shared by the CLI and the API.
 
-Three problems of the  CLI are handled here:
+Three problems of the CLI are handled here:
 
-1. Environment: deployers use a shared Environment singleton. _bound_environment
-    sets it for each operation and restores its previous state afterwards. It also
-    prevents two operations from running at the same time.
+1. Environment: deployers read the shared Environment singleton. The caller passes it
+   and the operation sets its context, tenant and variable files. One operation runs per
+   process (a CLI command or an API Job), so nothing is saved or restored.
 
 2. Errors: some helpers call sys.exit() when an error occurs. These exits are
    caught and reported as FAILED instead of stopping the whole process.
@@ -13,15 +13,12 @@ Three problems of the  CLI are handled here:
    failed, or was skipped.
 """
 
-import threading
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping
 from logging import getLogger
 from pathlib import Path
 from typing import Any
 
 from Babylon.core.destroy import DestroyTarget, is_full_destroy, plan_destroy, resource_id
-from Babylon.core.errors import OperationInProgressError
 from Babylon.core.manifests import Manifest, load_manifests, plan_apply
 from Babylon.core.models import (
     ApplyOptions,
@@ -41,29 +38,12 @@ logger = getLogger(__name__)
 # A deployer deploys one manifest. Returning CommandResponse.fail() (or raising) means failure.
 Deployer = Callable[[Manifest, Path], Any]
 
-_operation_lock = threading.Lock()
 
-
-@contextmanager
-def _bound_environment(context: str, tenant: str, variable_files: tuple[Path, ...]) -> Iterator[Environment]:
-    """Bind the Environment singleton to one operation, then restore it."""
-
-    if not _operation_lock.acquire(blocking=False):
-        raise OperationInProgressError("A Babylon operation is already running in this process")
-
-    env = Environment()
-    saved = (env.context_id, env.environ_id, list(env.variable_files), env.remote)
-    try:
-        # `remote` is only ever switched on (by a manifest or the local state), never off:
-        # start each operation from the default so it cannot leak from a previous one.
-        env.remote = False
-        env.set_context(context)
-        env.set_environ(tenant)
-        env.set_variable_files([Path(f) for f in variable_files])
-        yield env
-    finally:
-        env.context_id, env.environ_id, env.variable_files, env.remote = saved
-        _operation_lock.release()
+def _use_environment(env: Environment, context: str, tenant: str, variable_files: tuple[Path, ...]) -> None:
+    """Point the Environment at this operation: the deployers and deleters read it."""
+    env.set_context(context)
+    env.set_environ(tenant)
+    env.set_variable_files([Path(f) for f in variable_files])
 
 
 def _guarded(call: Callable[[], Any], name: str) -> tuple[Any, str | None]:
@@ -89,20 +69,20 @@ def _run_one(deployer: Deployer, manifest: Manifest, deploy_dir: Path) -> str | 
     return None
 
 
-def apply(options: ApplyOptions, deployers: Mapping[str, Deployer]) -> ApplyResult:
-    """Deploy the manifests of `options.deploy_dir` (equivalent of `babylon apply`).
+def apply(env: Environment, options: ApplyOptions, deployers: Mapping[str, Deployer]) -> ApplyResult:
+    """Deploy the manifests of `options.deploy_dir`.
 
     With `options.fail_fast` (default), the first failure stops the run and the
     remaining manifests are reported as SKIPPED.
 
     Args:
+        env: the Babylon Environment, set to this operation's context, tenant and variable files.
         options: explicit inputs.
         deployers: one deployer per resource kind.
 
     Raises:
         InvalidOptionsError: bad include/exclude, missing directory, unreadable manifest
             (raised before anything is deployed).
-        OperationInProgressError: another operation is running in this process.
     """
     # 1. Validate and plan: no side effect yet.
     selected = resolve_resources(options.include, options.exclude)
@@ -111,17 +91,17 @@ def apply(options: ApplyOptions, deployers: Mapping[str, Deployer]) -> ApplyResu
     # 2. Execute, one outcome per manifest.
     resources = []
     failed = False
-    with _bound_environment(options.context, options.tenant, options.variable_files):
-        for manifest in plan:
-            if options.fail_fast and failed:
-                resources.append(
-                    ResourceOutcome(manifest.resource, manifest.path.name, ResourceStatus.SKIPPED, "previous resource failed")
-                )
-                continue
-            error = _run_one(deployers[manifest.resource], manifest, Path(options.deploy_dir))
-            failed = failed or bool(error)
-            status = ResourceStatus.FAILED if error else ResourceStatus.SUCCEEDED
-            resources.append(ResourceOutcome(manifest.resource, manifest.path.name, status, error))
+    _use_environment(env, options.context, options.tenant, options.variable_files)
+    for manifest in plan:
+        if options.fail_fast and failed:
+            resources.append(
+                ResourceOutcome(manifest.resource, manifest.path.name, ResourceStatus.SKIPPED, "previous resource failed")
+            )
+            continue
+        error = _run_one(deployers[manifest.resource], manifest, Path(options.deploy_dir))
+        failed = failed or bool(error)
+        status = ResourceStatus.FAILED if error else ResourceStatus.SUCCEEDED
+        resources.append(ResourceOutcome(manifest.resource, manifest.path.name, status, error))
     return ApplyResult(context=options.context, tenant=options.tenant, resources=resources)
 
 
@@ -157,12 +137,15 @@ def _save_state(env: Environment, state: dict) -> None:
             env.store_state_in_kubernetes(state=state)
 
 
-def destroy(options: DestroyOptions, deleters: Mapping[str, Deleter], confirm: Confirm | None = None) -> DestroyResult:
-    """Destroy the resources recorded in the state (equivalent of `babylon destroy`).
+def destroy(
+    env: Environment, options: DestroyOptions, deleters: Mapping[str, Deleter], confirm: Confirm | None = None
+) -> DestroyResult:
+    """Destroy the resources recorded in the state.
 
     Steps: load state -> plan (validation) -> confirm -> delete in DESTROY_ORDER -> save state.
 
     Args:
+        env: the Babylon Environment, set to this operation's context, tenant and variable files.
         options: explicit inputs.
         deleters: one deleter per resource kind.
         confirm: called with the plan before deleting anything; returning False cancels.
@@ -171,44 +154,43 @@ def destroy(options: DestroyOptions, deleters: Mapping[str, Deleter], confirm: C
     Raises:
         InvalidOptionsError: bad include/exclude, or a parent would be destroyed while a
             deployed child is kept (raised before the confirmation, nothing is deleted).
-        OperationInProgressError: another operation is running in this process.
     """
 
     selected = resolve_resources(options.include, options.exclude)
 
-    with _bound_environment(options.context, options.tenant, options.variable_files) as env:
-        state = env.retrieve_state_func()
-        plan = plan_destroy(state, selected)
+    _use_environment(env, options.context, options.tenant, options.variable_files)
+    state = env.retrieve_state_func()
+    plan = plan_destroy(state, selected)
 
-        # Nothing deployed in the selection: no question, no deletion, state untouched.
-        if not any(target.deployed for target in plan):
-            skipped = [DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed") for target in plan]
-            return DestroyResult(options.context, options.tenant, resources=skipped, nothing_to_destroy=True, state=state)
+    # Nothing deployed in the selection: no question, no deletion, state untouched.
+    if not any(target.deployed for target in plan):
+        skipped = [DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed") for target in plan]
+        return DestroyResult(options.context, options.tenant, resources=skipped, nothing_to_destroy=True, state=state)
 
-        # Ask before deleting.
-        if confirm is not None and not confirm(plan):
-            return DestroyResult(options.context, options.tenant, cancelled=True, state=state)
+    # Ask before deleting.
+    if confirm is not None and not confirm(plan):
+        return DestroyResult(options.context, options.tenant, cancelled=True, state=state)
 
-        # Delete, one outcome per resource.
-        resources = []
-        failed = False
-        for target in plan:
-            if not target.deployed:
-                outcome = DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed")
-            elif options.fail_fast and failed:
-                outcome = DestroyOutcome(target.resource, target.resource_id, ResourceStatus.SKIPPED, "previous resource failed")
-            else:
-                _, error = _guarded(lambda t=target: deleters[t.resource](state), target.label)
+    # Delete, one outcome per resource.
+    resources = []
+    failed = False
+    for target in plan:
+        if not target.deployed:
+            outcome = DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed")
+        elif options.fail_fast and failed:
+            outcome = DestroyOutcome(target.resource, target.resource_id, ResourceStatus.SKIPPED, "previous resource failed")
+        else:
+            _, error = _guarded(lambda t=target: deleters[t.resource](state), target.label)
 
-                if not error and resource_id(state, target.resource):
-                    error = "still present in state after deletion, see logs"
+            if not error and resource_id(state, target.resource):
+                error = "still present in state after deletion, see logs"
 
-                failed = failed or bool(error)
-                status = ResourceStatus.FAILED if error else ResourceStatus.SUCCEEDED
-                outcome = DestroyOutcome(target.resource, target.resource_id, status, error)
+            failed = failed or bool(error)
+            status = ResourceStatus.FAILED if error else ResourceStatus.SUCCEEDED
+            outcome = DestroyOutcome(target.resource, target.resource_id, status, error)
 
-            resources.append(outcome)
+        resources.append(outcome)
 
-        # Persist what really happened (also after a failure: deleted ids must not come back).
-        _save_state(env, state)
+    # Persist what really happened (also after a failure: deleted ids must not come back).
+    _save_state(env, state)
     return DestroyResult(options.context, options.tenant, resources=resources, state=state)

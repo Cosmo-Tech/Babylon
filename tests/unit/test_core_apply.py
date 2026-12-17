@@ -6,7 +6,7 @@ import pytest
 from click.testing import CliRunner
 
 from Babylon.commands.macro import apply as apply_command
-from Babylon.core.errors import InvalidOptionsError, OperationInProgressError, UnknownResourceError
+from Babylon.core.errors import InvalidOptionsError, UnknownResourceError
 from Babylon.core.models import ApplyOptions, ResourceStatus
 from Babylon.core.operations import apply
 from Babylon.utils.environment import Environment
@@ -74,7 +74,7 @@ def boom_error():
 
 def test_apply_deploys_in_order_and_reports_success(project):
     calls = []
-    result = apply(options(project), deployers=fake_deployers(calls))
+    result = apply(Environment(), options(project), deployers=fake_deployers(calls))
     assert calls == ["organization", "solution", "workspace"]
     assert [(r.resource, r.status) for r in result.resources] == [
         ("organization", ResourceStatus.SUCCEEDED),
@@ -86,7 +86,7 @@ def test_apply_deploys_in_order_and_reports_success(project):
 
 def test_apply_respects_include(project):
     calls = []
-    apply(options(project, include=("solution",)), deployers=fake_deployers(calls))
+    apply(Environment(), options(project, include=("solution",)), deployers=fake_deployers(calls))
     assert calls == ["solution"]
 
 
@@ -100,7 +100,7 @@ def test_apply_respects_include(project):
 )
 def test_failure_stops_and_next_resources_are_skipped(project, behaviour, expected_error):
     calls = []
-    result = apply(options(project), deployers=fake_deployers(calls, {"solution": behaviour}))
+    result = apply(Environment(), options(project), deployers=fake_deployers(calls, {"solution": behaviour}))
     assert calls == ["organization", "solution"]  # fail_fast: workspace never deployed
     assert [r.status for r in result.resources] == [
         ResourceStatus.SUCCEEDED,
@@ -114,33 +114,24 @@ def test_failure_stops_and_next_resources_are_skipped(project, behaviour, expect
 
 def test_without_fail_fast_next_resources_still_run(project):
     calls = []
-    result = apply(options(project, fail_fast=False), deployers=fake_deployers(calls, {"solution": CommandResponse.fail}))
+    result = apply(
+        Environment(), options(project, fail_fast=False), deployers=fake_deployers(calls, {"solution": CommandResponse.fail})
+    )
     assert calls == ["organization", "solution", "workspace"]
     assert result.resources[2].status == ResourceStatus.SUCCEEDED
-
-
-def test_remote_does_not_leak_from_a_previous_operation(project):
-    env = Environment()
-    env.remote = True  # e.g. left over by a previous apply on another tenant
-    seen = []
-    deployers = fake_deployers([])
-    deployers["organization"] = lambda m, d: seen.append(env.remote)
-    apply(options(project, include=("organization",)), deployers=deployers)
-    assert seen == [False]
-    assert env.remote is True  # restored afterwards
 
 
 def test_invalid_options_fail_before_any_deployment(project):
     calls = []
     with pytest.raises(UnknownResourceError):
-        apply(options(project, include=("solutoin",)), deployers=fake_deployers(calls))
+        apply(Environment(), options(project, include=("solutoin",)), deployers=fake_deployers(calls))
     (project["dir"] / "broken.yaml").write_text("")
     with pytest.raises(InvalidOptionsError):
-        apply(options(project), deployers=fake_deployers(calls))
+        apply(Environment(), options(project), deployers=fake_deployers(calls))
     assert calls == []
 
 
-def test_environment_is_bound_during_operation_and_restored_after(project):
+def test_environment_is_set_from_the_options(project):
     env = Environment()
     env.set_context("before")
     env.set_environ("before-tenant")
@@ -151,27 +142,9 @@ def test_environment_is_bound_during_operation_and_restored_after(project):
 
     deployers = fake_deployers([])
     deployers["organization"] = spy
-    apply(options(project, include=("organization",)), deployers=deployers)
+    apply(Environment(), options(project, include=("organization",)), deployers=deployers)
 
     assert seen == {"context": "ctx", "tenant": "tenant-a", "files": [project["vars"]]}
-    assert (env.context_id, env.environ_id) == ("before", "before-tenant")
-
-
-def test_second_operation_in_same_process_is_refused(project):
-    errors = []
-
-    def reentrant(manifest, deploy_dir):
-        try:
-            apply(options(project), deployers=fake_deployers([]))
-        except OperationInProgressError as exc:
-            errors.append(exc)
-
-    deployers = fake_deployers([])
-    deployers["organization"] = reentrant
-    apply(options(project, include=("organization",)), deployers=deployers)
-    assert len(errors) == 1
-    # The lock is released at the end: a new operation works.
-    assert apply(options(project), deployers=fake_deployers([])).succeeded
 
 
 def test_command_response_works_outside_click():
