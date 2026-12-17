@@ -6,7 +6,7 @@ import pytest
 import yaml
 from click.testing import CliRunner
 
-from Babylon.core import operations
+from Babylon.commands.macro import destroy as destroy_command
 from Babylon.core.errors import InvalidOptionsError
 from Babylon.core.models import DestroyOptions, ResourceStatus
 from Babylon.core.operations import destroy
@@ -183,7 +183,7 @@ def cli(setup, monkeypatch):
 
 def test_cli_destroy_yes(cli, setup, monkeypatch):
     calls = []
-    monkeypatch.setattr(operations, "default_deleters", lambda: fake_deleters(calls))
+    monkeypatch.setattr(destroy_command, "default_deleters", lambda: fake_deleters(calls))
     res = cli("-y")
     assert res.exit_code == 0, res.output
     assert calls == ["solution", "workspace", "organization", "webapp"]
@@ -193,7 +193,7 @@ def test_cli_destroy_yes(cli, setup, monkeypatch):
 
 def test_cli_destroy_answer_no(cli, setup, monkeypatch):
     calls = []
-    monkeypatch.setattr(operations, "default_deleters", lambda: fake_deleters(calls))
+    monkeypatch.setattr(destroy_command, "default_deleters", lambda: fake_deleters(calls))
     res = cli(input="n\n")
     assert res.exit_code == 0, res.output
     assert "Deletion cancelled" in res.output
@@ -202,7 +202,7 @@ def test_cli_destroy_answer_no(cli, setup, monkeypatch):
 
 
 def test_cli_destroy_failure_exits_1(cli, monkeypatch):
-    monkeypatch.setattr(operations, "default_deleters", lambda: fake_deleters([], {"solution": "silent"}))
+    monkeypatch.setattr(destroy_command, "default_deleters", lambda: fake_deleters([], {"solution": "silent"}))
     res = cli("-y")
     assert res.exit_code == 1
     assert "1 resource(s) failed to destroy" in res.output

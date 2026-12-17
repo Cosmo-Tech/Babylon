@@ -5,6 +5,7 @@ from click import ClickException, argument, command, echo, option, style
 from click import Path as ClickPath
 
 from Babylon.commands.macro.helpers.common import validate_inclusion_exclusion
+from Babylon.commands.macro.helpers.resources import default_deployers
 from Babylon.core.errors import InvalidOptionsError
 from Babylon.core.models import ApplyOptions, ResourceStatus
 from Babylon.core.operations import apply as core_apply
@@ -60,7 +61,8 @@ def apply(
                 variable_files=tuple(variables_files),
                 include=tuple(include),
                 exclude=tuple(exclude),
-            )
+            ),
+            default_deployers(),
         )
     except InvalidOptionsError as exc:
         # click only formats its own exceptions ("Error: ..."); translate the core one.

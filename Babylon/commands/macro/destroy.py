@@ -5,6 +5,7 @@ from click import ClickException, command, confirm, echo, option, style
 from click import Path as ClickPath
 
 from Babylon.commands.macro.helpers.common import validate_inclusion_exclusion
+from Babylon.commands.macro.helpers.resources import default_deleters
 from Babylon.core.destroy import DestroyTarget
 from Babylon.core.errors import InvalidOptionsError
 from Babylon.core.models import DestroyOptions, ResourceStatus
@@ -127,6 +128,7 @@ def destroy(variables_files: tuple, include: tuple[str, ...], exclude: tuple[str
                 include=tuple(include),
                 exclude=tuple(exclude),
             ),
+            default_deleters(),
             confirm=ask,
         )
     except InvalidOptionsError as exc:
