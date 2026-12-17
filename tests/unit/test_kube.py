@@ -1,13 +1,12 @@
-"""Tests of Babylon.core.kube (Kubernetes authentication mode)."""
+"""Tests of Babylon.utils.kube (Kubernetes authentication mode)."""
 
 import pytest
 from kubernetes import config
 from kubernetes.config.config_exception import ConfigException
 
-from Babylon.core import kube
-from Babylon.core.errors import InvalidOptionsError, KubernetesAuthError
-from Babylon.core.kube import load_kubernetes_config, resolve_auth_mode
+from Babylon.utils import environment
 from Babylon.utils.environment import Environment
+from Babylon.utils.kube import KubernetesAuthError, load_kubernetes_config, resolve_auth_mode
 
 IN_POD = {"KUBERNETES_SERVICE_HOST": "10.0.0.1"}
 
@@ -29,7 +28,7 @@ def test_resolve_auth_mode(environ, kube_context, expected):
 
 
 def test_unknown_mode_is_rejected():
-    with pytest.raises(InvalidOptionsError, match="BABYLON_K8S_AUTH"):
+    with pytest.raises(KubernetesAuthError, match="BABYLON_K8S_AUTH"):
         resolve_auth_mode({"BABYLON_K8S_AUTH": "token"}, None)
 
 
@@ -48,7 +47,7 @@ def test_load_calls_the_right_loader(loaders):
     assert loaders == [("incluster",), ("kubeconfig", "kind-dev")]
 
 
-def test_load_failure_becomes_a_babylon_error(monkeypatch):
+def test_load_failure_becomes_a_kubernetes_auth_error(monkeypatch):
     def broken():
         raise ConfigException("Service host/port is not set.")
 
@@ -67,7 +66,7 @@ def test_environment_client_keeps_cli_behaviour_on_failure(monkeypatch):
     def broken(**_):
         raise KubernetesAuthError("no credentials")
 
-    monkeypatch.setattr(kube, "load_kubernetes_config", broken)
+    monkeypatch.setattr(environment, "load_kubernetes_config", broken)
     with pytest.raises(SystemExit) as exc:
         Environment().get_kubernetes_client()
     assert exc.value.code == 1
