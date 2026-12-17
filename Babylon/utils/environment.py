@@ -14,6 +14,7 @@ from mako.template import Template
 from yaml import SafeLoader, YAMLError, dump, load, safe_load
 
 from Babylon.utils import ORIGINAL_CONFIG_FOLDER_PATH, ORIGINAL_TEMPLATE_FOLDER_PATH
+from Babylon.utils.kube import AUTH_ENV_VAR, KubernetesAuthError, load_kubernetes_config
 from Babylon.utils.kubernetes_state import (
     STATE_LABEL_KEY,
     STATE_LABEL_VALUE,
@@ -115,15 +116,10 @@ class Environment(metaclass=SingletonMeta):
         self.environ_id = environ_id
 
     def get_kubernetes_client(self) -> client.CoreV1Api:
-        # Imported here: Babylon.core.kube imports Babylon.core.errors only, no cycle, but keeps
-        # this module light for callers that never touch Kubernetes.
-        from Babylon.core.errors import BabylonError
-        from Babylon.core.kube import AUTH_ENV_VAR, load_kubernetes_config
-
         try:
             load_kubernetes_config(kube_context=self.kube_context)
             return client.CoreV1Api()
-        except BabylonError as exc:
+        except KubernetesAuthError as exc:
             logger.error("\n  [bold red]✘[/bold red] Failed to load Kubernetes credentials")
             logger.error(f"  [red]Reason:[/red] {exc}")
             logger.info("\n [bold white]💡 Troubleshooting:[/bold white]")

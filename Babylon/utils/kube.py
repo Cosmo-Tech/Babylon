@@ -19,10 +19,12 @@ from collections.abc import Mapping
 from kubernetes import config
 from kubernetes.config.config_exception import ConfigException
 
-from Babylon.core.errors import InvalidOptionsError, KubernetesAuthError
-
 AUTH_ENV_VAR = "BABYLON_K8S_AUTH"
 AUTH_MODES = ("auto", "kubeconfig", "incluster")
+
+
+class KubernetesAuthError(Exception):
+    """No usable Kubernetes credentials, or an invalid BABYLON_K8S_AUTH value."""
 
 
 def resolve_auth_mode(environ: Mapping[str, str], kube_context: str | None) -> str:
@@ -31,7 +33,7 @@ def resolve_auth_mode(environ: Mapping[str, str], kube_context: str | None) -> s
     mode = (environ.get(AUTH_ENV_VAR) or "auto").strip().lower()
 
     if mode not in AUTH_MODES:
-        raise InvalidOptionsError(f"{AUTH_ENV_VAR}={mode!r} is invalid. Allowed values are: {', '.join(AUTH_MODES)}")
+        raise KubernetesAuthError(f"{AUTH_ENV_VAR}={mode!r} is invalid. Allowed values are: {', '.join(AUTH_MODES)}")
 
     if mode != "auto":
         return mode
@@ -45,8 +47,8 @@ def load_kubernetes_config(kube_context: str | None = None, environ: Mapping[str
     """Load the Kubernetes credentials into the kubernetes client library. Returns the mode used.
 
     Raises:
-        KubernetesAuthError: the credentials for the chosen mode cannot be loaded.
-        InvalidOptionsError: BABYLON_K8S_AUTH has an unknown value.
+        KubernetesAuthError: BABYLON_K8S_AUTH has an unknown value, or the credentials
+            for the chosen mode cannot be loaded.
     """
     environ = os.environ if environ is None else environ
     mode = resolve_auth_mode(environ, kube_context)
