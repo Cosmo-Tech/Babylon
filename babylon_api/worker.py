@@ -20,11 +20,10 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
-from Babylon.core.errors import BabylonError
-from Babylon.core.models import ApplyOptions, DestroyOptions
-from Babylon.core.operations import Deleter, Deployer
-from Babylon.core.operations import apply as core_apply
-from Babylon.core.operations import destroy as core_destroy
+from Babylon.commands.macro.helpers.resources import default_deleters, default_deployers
+from Babylon.core import ApplyOptions, BabylonError, Deleter, Deployer, DestroyOptions
+from Babylon.core import apply as core_apply
+from Babylon.core import destroy as core_destroy
 from Babylon.utils.environment import Environment
 from babylon_api.repository import prepare_checkout
 from babylon_api.schemas import ApplyJob, DestroyJob
@@ -111,7 +110,7 @@ def _execute(operation, request, workdir, environ, deployers, deleters) -> dict:
         )
         options = ApplyOptions(deploy_dir=checkout.deploy_dir, variable_files=checkout.variable_files, **common)
 
-        result = core_apply(options, deployers=deployers)
+        result = core_apply(Environment(), options, deployers if deployers is not None else default_deployers())
         resources = [{"resource": r.resource, "file": r.file, "status": r.status, "error": _short(r.error)} for r in result.resources]
 
         return {
@@ -125,7 +124,7 @@ def _execute(operation, request, workdir, environ, deployers, deleters) -> dict:
     # confirm=None: the confirmation is `confirm: true` in the HTTP request, already validated.
     deleters = deleters if deleters is not None else _api_deleters()
 
-    result = core_destroy(DestroyOptions(variable_files=(), **common), confirm=None, deleters=deleters)
+    result = core_destroy(Environment(), DestroyOptions(variable_files=(), **common), deleters, confirm=None)
 
     resources = [{"resource": r.resource, "id": r.resource_id, "status": r.status, "error": _short(r.error)} for r in result.resources]
 
@@ -155,8 +154,6 @@ def only_internal_postgres(delete_workspace: Deleter) -> Deleter:
 
 
 def _api_deleters() -> dict[str, Deleter]:
-    from Babylon.core.operations import default_deleters
-
     deleters = dict(default_deleters())
     deleters["workspace"] = only_internal_postgres(deleters["workspace"])
     deleters.pop("webapp", None)  # never selected by the API, removed to be sure
@@ -199,7 +196,7 @@ def lock_from_env(environ: Mapping[str, str]) -> LockFactory | None:
     def factory(context: str, tenant: str) -> AbstractContextManager:
         from kubernetes import client
 
-        from Babylon.core.kube import load_kubernetes_config
+        from Babylon.utils.kube import load_kubernetes_config
         from babylon_api.lock import tenant_lock
 
         load_kubernetes_config(environ=environ)

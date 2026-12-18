@@ -39,11 +39,15 @@ logger = getLogger(__name__)
 Deployer = Callable[[Manifest, Path], Any]
 
 
-def _use_environment(env: Environment, context: str, tenant: str, variable_files: tuple[Path, ...]) -> None:
+def _use_environment(env: Environment, options: ApplyOptions | DestroyOptions) -> None:
     """Point the Environment at this operation: the deployers and deleters read it."""
-    env.set_context(context)
-    env.set_environ(tenant)
-    env.set_variable_files([Path(f) for f in variable_files])
+    env.set_context(options.context)
+    env.set_environ(options.tenant)
+    env.set_variable_files([Path(f) for f in options.variable_files])
+    # Each operation starts from its own remote setting (a manifest or the local state may turn it on).
+    # force_remote: in a pod the local disk is lost, the state must go to the Kubernetes Secret.
+    env.force_remote = options.force_remote
+    env.remote = options.force_remote
 
 
 def _guarded(call: Callable[[], Any], name: str) -> tuple[Any, str | None]:
@@ -91,7 +95,7 @@ def apply(env: Environment, options: ApplyOptions, deployers: Mapping[str, Deplo
     # 2. Execute, one outcome per manifest.
     resources = []
     failed = False
-    _use_environment(env, options.context, options.tenant, options.variable_files)
+    _use_environment(env, options)
     for manifest in plan:
         if options.fail_fast and failed:
             resources.append(
@@ -156,7 +160,7 @@ def destroy(
 
     selected = resolve_resources(options.include, options.exclude)
 
-    _use_environment(env, options.context, options.tenant, options.variable_files)
+    _use_environment(env, options)
     state = env.retrieve_state_func()
     plan = plan_destroy(state, selected)
 

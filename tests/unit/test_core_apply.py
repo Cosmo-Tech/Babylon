@@ -147,6 +147,18 @@ def test_environment_is_set_from_the_options(project):
     assert seen == {"context": "ctx", "tenant": "tenant-a", "files": [project["vars"]]}
 
 
+def test_force_remote_reaches_the_environment_and_does_not_leak(project):
+    env = Environment()
+    seen = []
+    deployers = fake_deployers([])
+    deployers["organization"] = lambda m, d: seen.append(env.remote)
+
+    apply(env, options(project, include=("organization",), force_remote=True), deployers=deployers)
+    apply(env, options(project, include=("organization",)), deployers=deployers)
+
+    assert seen == [True, False]
+
+
 def test_command_response_works_outside_click():
     assert CommandResponse.fail().has_failed()
 
