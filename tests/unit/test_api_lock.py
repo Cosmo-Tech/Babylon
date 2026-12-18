@@ -151,24 +151,25 @@ def test_kubernetes_error_other_than_conflict_is_not_hidden(coord, monkeypatch):
 # worker wiring
 
 BODY = {"repository": {"url": "https://github.com/acme/d"}, "deploy_dir": "p", "context": "dev"}  # public payload
-APPLY = {**BODY, "tenant": "tenant-a"}  # what the worker receives (tenant injected)
 
 
 def test_worker_runs_inside_the_lock(coord, tmp_path, monkeypatch):
+    monkeypatch.setenv(worker.LOCK_NAMESPACE_ENV, "tenant-a")
     seen = []
     monkeypatch.setattr(worker, "_execute", lambda *a: seen.append(coord.holder()) or {"status": "succeeded"})
     factory = lambda c, t: tenant_lock(coord, NS, c, t, "op1", 60)  # noqa: E731
-    worker.run({"operation": "apply", "request": APPLY}, tmp_path, lock=factory)
+    worker.run({"operation": "apply", "request": BODY}, tmp_path, lock=factory)
     assert seen == ["op1"]  # held during the operation
     assert NAME not in coord.leases  # released after
 
 
 def test_worker_refused_when_tenant_is_locked(coord, tmp_path, monkeypatch):
+    monkeypatch.setenv(worker.LOCK_NAMESPACE_ENV, "tenant-a")
     acquire(coord, NS, NAME, "other-op", 60)
     monkeypatch.setattr(worker, "_execute", lambda *a: pytest.fail("must not run"))
     factory = lambda c, t: tenant_lock(coord, NS, c, t, "op1", 60)  # noqa: E731
     with pytest.raises(OperationInProgressError):
-        worker.run({"operation": "apply", "request": APPLY}, tmp_path, lock=factory)
+        worker.run({"operation": "apply", "request": BODY}, tmp_path, lock=factory)
     assert coord.holder() == "other-op"  # untouched
 
 
@@ -177,7 +178,11 @@ def test_main_reports_lock_refusal_as_failed(coord, tmp_path, monkeypatch):
     monkeypatch.setattr(worker, "lock_from_env", lambda env: lambda c, t: tenant_lock(coord, NS, c, t, "op1", 60))
     result_file = tmp_path / "result"
     code = worker.main(
-        {worker.OPERATION_ENV: json.dumps({"operation": "apply", "request": APPLY}), worker.RESULT_PATH_ENV: str(result_file)}
+        {
+            worker.OPERATION_ENV: json.dumps({"operation": "apply", "request": BODY}),
+            worker.RESULT_PATH_ENV: str(result_file),
+            worker.LOCK_NAMESPACE_ENV: "tenant-a",
+        }
     )
     assert code == 1
     assert "already running" in json.loads(result_file.read_text())["error"]

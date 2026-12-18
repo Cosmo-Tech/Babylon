@@ -28,13 +28,13 @@ from Babylon.utils.environment import Environment
 from Babylon.utils.kube import load_kubernetes_config
 from babylon_api.lock import tenant_lock
 from babylon_api.repository import prepare_checkout
-from babylon_api.schemas import ApplyJob, DestroyJob
+from babylon_api.schemas import ApplyRequest, DestroyRequest
 
 logger = logging.getLogger("babylon_api.worker")
 
 OPERATION_ENV = "BABYLON_OPERATION"
 OPERATION_ID_ENV = "BABYLON_OPERATION_ID"  # lock holder identity
-LOCK_NAMESPACE_ENV = "BABYLON_LOCK_NAMESPACE"  # where the Leases live (the API namespace)
+LOCK_NAMESPACE_ENV = "BABYLON_LOCK_NAMESPACE"  # namespace of the API and its Jobs = the tenant; the Leases live there
 LOCK_DURATION_ENV = "BABYLON_LOCK_DURATION"  # seconds, > Job deadline
 RESULT_PATH_ENV = "BABYLON_RESULT_PATH"
 
@@ -65,7 +65,7 @@ def run(
     OperationInProgressError when another operation holds the tenant lock.
     """
     operation = payload.get("operation")
-    schema = {"apply": ApplyJob, "destroy": DestroyJob}.get(operation)
+    schema = {"apply": ApplyRequest, "destroy": DestroyRequest}.get(operation)
 
     if schema is None:
         raise ValueError(f"unknown operation {operation!r}")
@@ -74,19 +74,16 @@ def run(
     # the request independently rather than trusting the payload.
     request = schema.model_validate(payload.get("request"))
 
-    # The tenant must be the namespace this Job runs in (where the Babylon API created it): an edited
-    # payload cannot redirect the operation to another tenant.
-    environ_ = os.environ if environ is None else environ
-    own_namespace = environ_.get(LOCK_NAMESPACE_ENV)
-    if own_namespace and request.tenant != own_namespace:
-        raise ValueError(f"tenant '{request.tenant}' is not the namespace of this Job ('{own_namespace}')")
+    tenant = (os.environ if environ is None else environ).get(LOCK_NAMESPACE_ENV)
+    if not tenant:
+        raise ValueError(f"{LOCK_NAMESPACE_ENV} is not set: unknown tenant")
 
     # The lock is taken before anything else (validation excepted) and released even on error.
-    with lock(request.context, request.tenant) if lock else nullcontext():
-        return _execute(operation, request, workdir, environ, deployers, deleters)
+    with lock(request.context, tenant) if lock else nullcontext():
+        return _execute(operation, request, tenant, workdir, environ, deployers, deleters)
 
 
-def _execute(operation, request, workdir, environ, deployers, deleters) -> dict:
+def _execute(operation, request, tenant, workdir, environ, deployers, deleters) -> dict:
     # The local state is a throw-away copy (the pod disk is lost); the real state is the Kubernetes Secret.
     Environment().state_dir = workdir / "state"
 
@@ -94,7 +91,7 @@ def _execute(operation, request, workdir, environ, deployers, deleters) -> dict:
     # even when the repository contains a WebApp manifest or the state a webapp.
     common = dict(
         context=request.context,
-        tenant=request.tenant,
+        tenant=tenant,
         include=request.resources,
         exclude=(),
         fail_fast=True,

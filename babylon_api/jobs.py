@@ -94,7 +94,7 @@ def build_job(operation: str, request: BaseModel, operation_id: str, settings: J
         LABEL_OPERATION_ID: operation_id,
         LABEL_OPERATION: operation,
         LABEL_CONTEXT: request.context,
-        LABEL_TENANT: request.tenant,
+        LABEL_TENANT: settings.namespace,
     }
 
     # Serialize the operation payload as JSON so it can be passed to the worker.
