@@ -18,11 +18,15 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
+from kubernetes import client
+
 from Babylon.commands.macro.helpers.resources import default_deleters, default_deployers
 from Babylon.core import ApplyOptions, BabylonError, Deleter, Deployer, DestroyOptions
 from Babylon.core import apply as core_apply
 from Babylon.core import destroy as core_destroy
 from Babylon.utils.environment import Environment
+from Babylon.utils.kube import load_kubernetes_config
+from babylon_api.lock import tenant_lock
 from babylon_api.repository import prepare_checkout
 from babylon_api.schemas import ApplyJob, DestroyJob
 
@@ -192,11 +196,6 @@ def lock_from_env(environ: Mapping[str, str]) -> LockFactory | None:
     duration = int(environ.get(LOCK_DURATION_ENV) or 3900)
 
     def factory(context: str, tenant: str) -> AbstractContextManager:
-        from kubernetes import client
-
-        from Babylon.utils.kube import load_kubernetes_config
-        from babylon_api.lock import tenant_lock
-
         load_kubernetes_config(environ=environ)
         return tenant_lock(client.CoordinationV1Api(), namespace, context, tenant, holder, duration)
 
