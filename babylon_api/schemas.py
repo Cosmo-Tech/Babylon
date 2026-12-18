@@ -5,8 +5,6 @@ a path on disk, a Kubernetes namespace or a Secret name. The rules below reject 
 values with HTTP 422 instead of letting them reach git, the filesystem or the cluster.
 """
 
-from __future__ import annotations
-
 import re
 from datetime import datetime
 from pathlib import PurePosixPath

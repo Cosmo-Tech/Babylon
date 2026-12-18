@@ -9,14 +9,13 @@ The Job itself is the record of the operation: no database. Its labels carry the
 operation id, and the worker writes its result in the container termination message.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 from kubernetes import client
 from pydantic import BaseModel
@@ -51,7 +50,7 @@ class JobSettings:
     ttl_seconds_after_finished: int = 86400  # Kubernetes deletes the Job (and its status) after 1 day
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None, sa_namespace_file: Path | None = None) -> JobSettings:
+    def from_env(cls, environ: Mapping[str, str] | None = None, sa_namespace_file: Path | None = None) -> Self:
         environ = os.environ if environ is None else environ
 
         namespace = current_namespace(environ, sa_namespace_file)

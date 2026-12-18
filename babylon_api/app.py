@@ -9,8 +9,6 @@ Flow:  POST /apply -> 202 {operation_id}  ->  Job babylon-apply-<id> runs the wo
        GET /healthz                       ->  liveness probe for Kubernetes
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated

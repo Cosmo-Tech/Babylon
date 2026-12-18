@@ -9,8 +9,6 @@ Output: a short JSON summary written to the container termination message
         (/dev/termination-log, read back by the API), and exit code 0 (success) / 1 (failure).
 """
 
-from __future__ import annotations
-
 import json
 import logging
 import os
