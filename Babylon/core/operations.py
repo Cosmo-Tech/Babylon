@@ -102,7 +102,7 @@ def apply(env: Environment, options: ApplyOptions, deployers: Mapping[str, Deplo
         failed = failed or bool(error)
         status = ResourceStatus.FAILED if error else ResourceStatus.SUCCEEDED
         resources.append(ResourceOutcome(manifest.resource, manifest.path.name, status, error))
-    return ApplyResult(context=options.context, tenant=options.tenant, resources=resources)
+    return ApplyResult(context=options.context, tenant=options.tenant, resources=tuple(resources))
 
 
 # destroy
@@ -165,7 +165,7 @@ def destroy(
     # Nothing deployed in the selection: no question, no deletion, state untouched.
     if not any(target.deployed for target in plan):
         skipped = [DestroyOutcome(target.resource, None, ResourceStatus.SKIPPED, "not deployed") for target in plan]
-        return DestroyResult(options.context, options.tenant, resources=skipped, nothing_to_destroy=True, state=state)
+        return DestroyResult(options.context, options.tenant, resources=tuple(skipped), nothing_to_destroy=True, state=state)
 
     # Ask before deleting.
     if confirm is not None and not confirm(plan):
@@ -193,4 +193,4 @@ def destroy(
 
     # Persist what really happened (also after a failure: deleted ids must not come back).
     _save_state(env, state)
-    return DestroyResult(options.context, options.tenant, resources=resources, state=state)
+    return DestroyResult(options.context, options.tenant, resources=tuple(resources), state=state)
