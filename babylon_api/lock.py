@@ -12,8 +12,6 @@ The lock has an expiry (lease_duration_seconds) so that a worker killed without 
 (OOM, node lost, deadline) cannot block a tenant forever.
 """
 
-from __future__ import annotations
-
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager

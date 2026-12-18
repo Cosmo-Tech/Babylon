@@ -7,8 +7,6 @@ The worker will call `prepare_checkout()` before running apply/destroy:
 4. deploy_dir / variable files must really be inside the clone (symlinks included).
 """
 
-from __future__ import annotations
-
 import os
 from base64 import b64encode
 from dataclasses import dataclass

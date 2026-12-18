@@ -7,8 +7,6 @@ Same shape as the Cosmotech API /about:
 - build is the git sha baked into the image (Dockerfile ARG BUILD -> env BABYLON_API_BUILD).
 """
 
-from __future__ import annotations
-
 import os
 import re
 from collections.abc import Mapping
