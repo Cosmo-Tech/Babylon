@@ -62,7 +62,7 @@ class ResourceOutcome:
 class ApplyResult:
     context: str
     tenant: str
-    resources: list[ResourceOutcome] = field(default_factory=list)
+    resources: tuple[ResourceOutcome, ...] = ()
 
     @property
     def succeeded(self) -> bool:
@@ -84,7 +84,7 @@ class DestroyOutcome:
 class DestroyResult:
     context: str
     tenant: str
-    resources: list[DestroyOutcome] = field(default_factory=list)
+    resources: tuple[DestroyOutcome, ...] = ()
     cancelled: bool = False  # the confirmation was refused: nothing was touched
     nothing_to_destroy: bool = False  # no selected resource is deployed: nothing was asked nor touched
     state: dict = field(default_factory=dict)  # state after destroy (for the summary)
