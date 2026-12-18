@@ -202,13 +202,18 @@ def lock_from_env(environ: Mapping[str, str]) -> LockFactory | None:
 def main(environ: Mapping[str, str] | None = None) -> int:
 
     environ = os.environ if environ is None else environ
+    raw_payload = environ.get(OPERATION_ENV)
     try:
-        payload = json.loads(environ[OPERATION_ENV])
+        if not raw_payload:
+            raise ValueError(f"{OPERATION_ENV} is not set")
+        payload = json.loads(raw_payload)
         with tempfile.TemporaryDirectory(prefix="babylon-") as tmp:
             summary = run(payload, Path(tmp), environ=environ, lock=lock_from_env(environ))
-    except KeyError:
-        summary = {"status": "failed", "error": f"{OPERATION_ENV} is not set"}
     except (BabylonError, ValueError) as exc:  # bad payload, host refused, git failure, invalid paths...
+        summary = {"status": "failed", "error": _short(f"{type(exc).__name__}: {exc}")}
+    except SystemExit as exc:  # some Babylon helpers call sys.exit(): still report a readable result
+        summary = {"status": "failed", "error": f"aborted by a fatal error (exit code {exc.code}), see the Job logs"}
+    except Exception as exc:  # noqa: BLE001 - report anything, the Job must end with a readable result
         summary = {"status": "failed", "error": _short(f"{type(exc).__name__}: {exc}")}
     except Exception as exc:  # noqa: BLE001 - report anything, the Job must end with a readable result
         logger.exception("unexpected error")

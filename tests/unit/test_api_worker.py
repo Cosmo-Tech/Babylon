@@ -167,6 +167,23 @@ def test_main_failure_exits_1(result_file, monkeypatch):
     assert result == {"status": "failed", "error": "InvalidOptionsError: 'project' is not a directory of the repository"}
 
 
+@pytest.mark.parametrize(
+    "raised, error",
+    [
+        (SystemExit(1), "aborted by a fatal error (exit code 1)"),  # e.g. Environment cannot load Kubernetes credentials
+        (KeyError("services"), "KeyError: 'services'"),
+    ],
+)
+def test_main_always_writes_the_real_error(result_file, monkeypatch, raised, error):
+    def failing(payload, workdir, **_):
+        raise raised
+
+    monkeypatch.setattr(worker, "run", failing)
+    code, result = run_main(result_file, BABYLON_OPERATION="{}")
+    assert code == 1
+    assert error in result["error"]
+
+
 @pytest.mark.parametrize("env, error", [({}, "BABYLON_OPERATION is not set"), ({"BABYLON_OPERATION": "{not json"}, "JSONDecodeError")])
 def test_main_bad_input(result_file, env, error):
     code, result = run_main(result_file, **env)
