@@ -18,7 +18,7 @@ from cosmotech_api.models.solution_security import SolutionSecurity
 from cosmotech_api.models.workspace_access_control import WorkspaceAccessControl
 from cosmotech_api.models.workspace_security import WorkspaceSecurity
 
-from Babylon.core import ALLOWED_RESOURCES, ConflictingSelectionError, UnknownResourceError, resolve_resources
+from Babylon.core import ConflictingSelectionError, UnknownResourceError, resolve_resources
 
 logger = getLogger(__name__)
 
@@ -45,29 +45,6 @@ def validate_inclusion_exclusion(
         logger.error(f"  Allowed values are: [cyan]{', '.join(exc.allowed)}[/cyan]")
         raise Abort() from None
     return True
-
-
-def resolve_inclusion_exclusion(
-    include: tuple[str, ...],
-    exclude: tuple[str, ...],
-) -> tuple[bool, bool, bool, bool, bool]:
-    """Resolve command line include and exclude.
-
-    Args:
-        include (tuple[str, ...]): which objects to include in the deployment
-        exclude (tuple[str, ...]): which objects to exclude from the deployment
-
-    Raises:
-        Abort: if incompatible or invalid options are provided
-
-    Returns:
-        tuple[bool, bool, bool, bool, bool]: flags to include build, organization, solution, workspace, webapp
-    """
-    validate_inclusion_exclusion(include, exclude)
-    selected = resolve_resources(include, exclude)
-    # Historical CLI shape: one boolean per resource, in ALLOWED_RESOURCES order
-    # (build, organization, solution, workspace, webapp).
-    return tuple(resource in selected for resource in ALLOWED_RESOURCES)
 
 
 def diff(
