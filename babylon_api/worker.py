@@ -130,12 +130,6 @@ def _execute(operation, request, tenant, workdir, environ, deployers, deleters) 
     return {"status": "succeeded" if result.succeeded else "failed", "operation": operation, "resources": resources}
 
 
-def workspace_provider(state: dict) -> str:
-    """Dataviz provider recorded at deploy time. Empty means Power BI (same default as the CLI)."""
-
-    return (state.get("services", {}).get("postgres", {}).get("provider") or "powerbi").strip().lower()
-
-
 def only_internal_postgres(delete_workspace: Deleter) -> Deleter:
     """Babylon API v1 only handles workspaces on the in-cluster PostgreSQL (Superset).
 
@@ -144,7 +138,8 @@ def only_internal_postgres(delete_workspace: Deleter) -> Deleter:
     """
 
     def guarded(state: dict) -> None:
-        provider = workspace_provider(state)
+        # Dataviz provider recorded at deploy time. Empty means Power BI (same default as the CLI).
+        provider = (state.get("services", {}).get("postgres", {}).get("provider") or "powerbi").strip().lower()
         if provider != "superset":
             raise BabylonError(f"workspace provider '{provider}' (external PostgreSQL) is not supported by Babylon API, use the CLI")
         delete_workspace(state)

@@ -74,8 +74,9 @@ class JobSettings:
 def current_namespace(environ: Mapping[str, str], sa_namespace_file: Path | None = None) -> str | None:
     """Namespace the Cosmo Tech Babylon API runs in = the tenant. None when it cannot be determined."""
 
-    if environ.get("BABYLON_API_NAMESPACE", "").strip():
-        return environ["BABYLON_API_NAMESPACE"].strip()
+    namespace = environ.get("BABYLON_API_NAMESPACE", "").strip()
+    if namespace:
+        return namespace
     try:
         return (sa_namespace_file or SA_NAMESPACE_FILE).read_text().strip() or None
     except OSError:

@@ -80,10 +80,6 @@ def _error_message(exc: GitCommandError, token: str | None) -> str:
     return message.replace(token, "***") if token else message
 
 
-def _timed_out(exc: GitCommandError) -> bool:
-    return "Timeout: the command" in str(exc.stderr or "")
-
-
 def fetch_repository(url: str, ref: str, dest: Path, token: str | None = None, allowed_protocols: str = "https") -> str:
     """Fetch only `ref` (branch, tag or commit sha) of `url` into the empty directory `dest`. Returns the sha.
 
@@ -106,7 +102,7 @@ def fetch_repository(url: str, ref: str, dest: Path, token: str | None = None, a
         step = "rev-parse"
         return git.rev_parse("HEAD")
     except GitCommandError as exc:
-        if _timed_out(exc):
+        if "Timeout: the command" in str(exc.stderr or ""):  # GitPython kill_after_timeout
             raise RepositoryError(f"git {step} timed out after {CLONE_TIMEOUT_SECONDS}s") from None
         raise RepositoryError(f"git {step} failed: {_error_message(exc, token)}") from None
 
