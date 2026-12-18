@@ -14,7 +14,7 @@ from babylon_api.jobs import (
     current_namespace,
     job_status,
 )
-from babylon_api.schemas import ApplyJob
+from babylon_api.schemas import ApplyRequest
 
 SETTINGS = JobSettings(namespace="babylon", image="babylon:test", service_account="babylon-worker", secret_name="babylon-worker")
 
@@ -30,7 +30,7 @@ APPLY = {
 
 @pytest.fixture
 def job() -> client.V1Job:
-    return build_job("apply", ApplyJob(**APPLY, tenant="tenant-a"), "0123456789ab", SETTINGS)
+    return build_job("apply", ApplyRequest(**APPLY), "0123456789ab", SETTINGS)
 
 
 def test_job_identity_and_labels(job):
@@ -38,7 +38,7 @@ def test_job_identity_and_labels(job):
     assert job.metadata.namespace == "babylon"
     labels = job.metadata.labels
     assert labels[LABEL_OPERATION_ID] == "0123456789ab"
-    assert labels["babylon.cosmotech.com/tenant"] == "tenant-a"
+    assert labels["babylon.cosmotech.com/tenant"] == "babylon"  # SETTINGS.namespace
     assert job.spec.template.metadata.labels == labels  # pods findable by operation id
 
 
@@ -70,14 +70,14 @@ def test_job_is_locked_down(job):
 
 def test_no_secret_means_no_env_from():
     settings = JobSettings(namespace="babylon", image="i", service_account="sa")
-    job = build_job("apply", ApplyJob(**APPLY, tenant="tenant-a"), "0123456789ab", settings)
+    job = build_job("apply", ApplyRequest(**APPLY), "0123456789ab", settings)
     assert job.spec.template.spec.containers[0].env_from is None
     assert job.spec.template.spec.image_pull_secrets is None
 
 
 def test_pull_secret_is_passed_to_the_worker_pod():
     env = {"BABYLON_API_NAMESPACE": "ns", "BABYLON_WORKER_IMAGE": "img:1", "BABYLON_WORKER_PULL_SECRET": "registry-auth"}
-    job = build_job("apply", ApplyJob(**APPLY, tenant="tenant-a"), "0123456789ab", JobSettings.from_env(env))
+    job = build_job("apply", ApplyRequest(**APPLY), "0123456789ab", JobSettings.from_env(env))
     assert [s.name for s in job.spec.template.spec.image_pull_secrets] == ["registry-auth"]
 
 
@@ -199,8 +199,9 @@ def test_apply_injects_the_api_namespace_as_tenant(api, fake_kube):
     assert res.json()["tenant"] == "tenant-a"  # conftest SETTINGS.namespace
     job = fake_kube.batch.jobs[0]
     assert job.metadata.labels["babylon.cosmotech.com/tenant"] == "tenant-a"
-    payload = json.loads(next(e.value for e in job.spec.template.spec.containers[0].env if e.name == "BABYLON_OPERATION"))
-    assert payload["request"]["tenant"] == "tenant-a"  # the worker receives it
+    env = {e.name: e.value for e in job.spec.template.spec.containers[0].env}
+    assert "tenant" not in json.loads(env["BABYLON_OPERATION"])["request"]  # never in the payload
+    assert env["BABYLON_LOCK_NAMESPACE"] == "tenant-a"  # the worker reads its tenant here
 
 
 def test_current_namespace_from_env_then_serviceaccount_file(tmp_path):

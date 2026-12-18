@@ -14,9 +14,8 @@ APPLY = {
     "repository": {"url": "https://github.com/acme/deployments", "ref": "main"},
     "deploy_dir": "project",
     "context": "dev",
-    "tenant": "tenant-a",
 }
-DESTROY = {"context": "dev", "tenant": "tenant-a", "confirm": True}
+DESTROY = {"context": "dev", "confirm": True}
 
 
 @pytest.fixture
@@ -38,6 +37,7 @@ def checkout(tmp_path, monkeypatch) -> dict:
         )
 
     monkeypatch.setattr(worker, "prepare_checkout", fake_prepare)
+    monkeypatch.setenv(worker.LOCK_NAMESPACE_ENV, "tenant-a")  # set by the API on the Job: the tenant
     monkeypatch.setattr(Environment(), "state_dir", Environment().state_dir)  # restored after the test
     return asked
 
@@ -121,7 +121,7 @@ def test_workspace_destroy_allows_internal_postgres():
     "payload, error",
     [
         ({"operation": "rm -rf", "request": APPLY}, "unknown operation"),
-        ({"operation": "apply", "request": {**APPLY, "tenant": "Bad_Tenant"}}, "lowercase"),  # validated again
+        ({"operation": "apply", "request": {**APPLY, "tenant": "tenant-b"}}, "must not be provided"),  # edited payload
         ({"operation": "destroy", "request": {**DESTROY, "confirm": False}}, "confirm"),
     ],
 )
@@ -131,9 +131,9 @@ def test_bad_payload_is_refused_before_fetching(tmp_path, checkout, payload, err
     assert checkout == {}  # nothing fetched
 
 
-def test_worker_refuses_a_tenant_other_than_its_namespace(tmp_path, checkout, monkeypatch):
-    monkeypatch.setenv("BABYLON_LOCK_NAMESPACE", "tenant-b")
-    with pytest.raises(ValueError, match="not the namespace of this Job"):
+def test_worker_needs_its_namespace_as_tenant(tmp_path, checkout, monkeypatch):
+    monkeypatch.delenv(worker.LOCK_NAMESPACE_ENV)
+    with pytest.raises(ValueError, match="unknown tenant"):
         worker.run({"operation": "apply", "request": APPLY}, tmp_path / "work")
     assert checkout == {}
 
