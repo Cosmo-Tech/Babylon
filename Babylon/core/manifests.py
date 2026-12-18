@@ -70,25 +70,14 @@ def load_manifests(deploy_dir: Path) -> list[Manifest]:
 
     files = sorted(p for p in deploy_dir.iterdir() if p.is_file() and p.suffix in (".yaml", ".yml"))
 
-    manifests = []
-
-    for file in files:
-        manifest = load_manifest(file)
-        if manifest is not None:
-            manifests.append(manifest)
-    return manifests
+    manifests = [load_manifest(file) for file in files]
+    return [manifest for manifest in manifests if manifest is not None]
 
 
 def plan_apply(manifests: Iterable[Manifest], selected: Iterable[str]) -> list[Manifest]:
-    """Return the manifests to deploy, filtered by selected and sorted in APPLY_ORDER."""
+    """Return the manifests to deploy, filtered by selected and sorted in APPLY_ORDER.
+
+    sorted() is stable: manifests of the same kind keep their file-name order.
+    """
     selected = set(selected)
-    manifests = list(manifests)
-
-    result = []
-
-    for resource in APPLY_ORDER:
-        if resource in selected:
-            for manifest in manifests:
-                if manifest.resource == resource:
-                    result.append(manifest)
-    return result
+    return sorted((m for m in manifests if m.resource in selected), key=lambda m: APPLY_ORDER.index(m.resource))

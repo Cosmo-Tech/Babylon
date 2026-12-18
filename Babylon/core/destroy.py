@@ -87,13 +87,6 @@ def resource_id(state: dict, resource: str) -> str | None:
 
 
 def is_full_destroy(state: dict) -> bool:
-    """True when every tracked resource id has been cleared from the state."""
-    services = _services(state)
-    api_ids = services.get("api") or {}
-    return (
-        not api_ids.get("organization_id")
-        and not api_ids.get("solution_id")
-        and not api_ids.get("workspace_id")
-        and not (services.get("webapp") or {}).get("webapp_name")
-        and not (services.get("postgres") or {}).get("schema_name")
-    )
+    """True when every tracked resource id (and the workspace Postgres schema) has been cleared from the state."""
+    schema = (_services(state).get("postgres") or {}).get("schema_name")
+    return not schema and not any(resource_id(state, resource) for resource in _STATE_KEYS)
