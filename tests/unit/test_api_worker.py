@@ -73,7 +73,7 @@ def test_manifest_cannot_turn_forced_remote_off(tmp_path, checkout):
 def test_destroy_does_not_ask_and_fetches_nothing(tmp_path, checkout, monkeypatch):
     captured = {}
 
-    def fake_destroy(options, confirm=None, deleters=None):
+    def fake_destroy(env, options, deleters, confirm=None):
         captured.update(confirm=confirm, force_remote=options.force_remote, files=options.variable_files, include=options.include)
         from Babylon.core.models import DestroyResult
 
