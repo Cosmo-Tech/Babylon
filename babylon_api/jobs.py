@@ -187,10 +187,10 @@ def job_status(job: client.V1Job) -> str:
     return "pending"
 
 
-def find_active_operation(batch_api: client.BatchV1Api, namespace: str, context: str, tenant: str) -> str | None:
-    """Id of a pending/running operation on (context, tenant), if any. Used by the API to answer 409 conflict early."""
+def find_active_operation(batch_api: client.BatchV1Api, namespace: str, context: str) -> str | None:
+    """Id of a pending/running operation on `context` in this namespace (= tenant), if any. Used by the API to answer 409 early."""
 
-    selector = f"{LABEL_MANAGED_BY}={MANAGED_BY},{LABEL_CONTEXT}={context},{LABEL_TENANT}={tenant}"
+    selector = f"{LABEL_MANAGED_BY}={MANAGED_BY},{LABEL_CONTEXT}={context}"
 
     for job in batch_api.list_namespaced_job(namespace, label_selector=selector).items:
         if job_status(job) in ("pending", "running"):
