@@ -21,11 +21,9 @@ from kubernetes import client
 from kubernetes.client.exceptions import ApiException
 
 from Babylon.core.errors import OperationInProgressError
+from babylon_api.jobs import LABEL_MANAGED_BY, MANAGED_BY
 
 logger = logging.getLogger(__name__)
-
-LABEL_MANAGED_BY = "app.kubernetes.io/managed-by"
-MANAGED_BY = "babylon-api"
 
 
 def lease_name(context: str, tenant: str) -> str:
