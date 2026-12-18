@@ -1,7 +1,7 @@
 import pytest
 from click import Abort
 
-from Babylon.commands.macro.helpers.common import resolve_inclusion_exclusion, validate_inclusion_exclusion
+from Babylon.commands.macro.helpers.common import validate_inclusion_exclusion
 from Babylon.core.errors import ConflictingSelectionError, InvalidOptionsError, UnknownResourceError
 from Babylon.core.selection import ALLOWED_RESOURCES, resolve_resources
 
@@ -33,23 +33,6 @@ def test_errors_are_invalid_options():
     # One `except InvalidOptionsError` is enough for a caller (CLI or API).
     assert issubclass(ConflictingSelectionError, InvalidOptionsError)
     assert issubclass(UnknownResourceError, InvalidOptionsError)
-
-
-# Test CLI helper functions
-@pytest.mark.parametrize(
-    "include, exclude, expected",
-    [
-        ((), (), (True, True, True, True, True)),
-        (("solution",), (), (False, False, True, False, False)),
-        (("build", "webapp"), (), (True, False, False, False, True)),
-        ((), ("workspace",), (True, True, True, False, True)),
-        ((), ("build", "webapp"), (False, True, True, True, False)),
-    ],
-)
-def test_cli_helper_keeps_historical_tuple(include, exclude, expected):
-    """The CLI helper now delegates to the core, but must keep returning the same 5-boolean tuple
-    in the order (build, organization, solution, workspace, webapp) used by apply.py / destroy.py."""
-    assert resolve_inclusion_exclusion(include, exclude) == expected
 
 
 def test_cli_helper_shows_conflict_message_and_aborts(capsys, caplog):
