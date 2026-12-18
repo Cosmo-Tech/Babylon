@@ -110,7 +110,7 @@ def _submit(operation: str, request: ApplyRequest | DestroyRequest, kube: KubeCl
 
     # Fast feedback (409) when an operation is already pending/running on this tenant.
     # Not the real protection (two requests can pass this check together): the worker's Lease is.
-    active = find_active_operation(kube.batch, settings.namespace, request.context, tenant)
+    active = find_active_operation(kube.batch, settings.namespace, request.context)
     if active:
         raise OperationInProgressError(f"Operation {active} is already running on context '{request.context}' / tenant '{tenant}'")
 

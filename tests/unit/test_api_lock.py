@@ -227,9 +227,9 @@ def test_api_accepts_another_context_or_after_the_end(api, fake_kube):
 def test_find_active_operation_ignores_finished_jobs(api, fake_kube):
     api.post("/apply", json=BODY)
     job = fake_kube.batch.jobs[0]
-    assert find_active_operation(fake_kube.batch, "tenant-a", "dev", "tenant-a") == job.metadata.labels[LABEL_OPERATION_ID]
+    assert find_active_operation(fake_kube.batch, "tenant-a", "dev") == job.metadata.labels[LABEL_OPERATION_ID]
     finish(job)
-    assert find_active_operation(fake_kube.batch, "tenant-a", "dev", "tenant-a") is None
+    assert find_active_operation(fake_kube.batch, "tenant-a", "dev") is None
 
 
 def test_lease_name():
