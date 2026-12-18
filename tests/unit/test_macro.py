@@ -3,7 +3,10 @@ from cosmotech_api.models.solution_access_control import SolutionAccessControl
 from cosmotech_api.models.workspace_access_control import WorkspaceAccessControl
 
 from Babylon.commands.macro.helpers.common import diff
+from Babylon.commands.macro.helpers.resources import default_deleters, default_deployers
 from Babylon.commands.macro.helpers.workspace.superset_helper import _patch_metadata
+from Babylon.core import ALLOWED_RESOURCES
+from Babylon.core.destroy import DESTROY_ORDER
 
 
 def test_organization_diff():
@@ -57,3 +60,8 @@ def test_patch_metadata(tmp_path):
     _patch_metadata(tmp_path)
     patched_content = meta_file.read_text(encoding="utf-8")
     assert patched_content == "type: assets"
+
+
+def test_real_deployers_and_deleters_cover_every_resource():
+    assert set(default_deployers()) == set(ALLOWED_RESOURCES)
+    assert set(default_deleters()) == set(DESTROY_ORDER)
