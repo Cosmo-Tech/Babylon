@@ -45,8 +45,8 @@ class JobSettings:
     service_account: str  # identity of the worker (RBAC: Secrets/Jobs/... in tenant namespaces)
     secret_name: str | None = None  # optional Secret exposed as env (git token...)
     pull_secret: str | None = None  # optional docker-registry Secret to pull the image (private registry)
-    node_selector: Mapping[str, str] | None = None  # same nodeSelector as the API pod (Helm values); None = scheduler default
-    tolerations: tuple[dict, ...] | None = None  # same tolerations as the API pod (Helm values); None = none
+    node_selector: dict[str, str] | None = None  # same nodeSelector as the API pod (Helm values); None = scheduler default
+    tolerations: list[dict] | None = None  # same tolerations as the API pod (Helm values); None = none
     active_deadline_seconds: int = 3600  # a stuck operation is killed after 1 hour
     ttl_seconds_after_finished: int = 86400  # Kubernetes deletes the Job (and its status) after 1 day
 
@@ -66,7 +66,23 @@ class JobSettings:
             service_account=os.environ.get("BABYLON_WORKER_SERVICE_ACCOUNT") or "babylon-worker",
             secret_name=os.environ.get("BABYLON_WORKER_SECRET") or None,
             pull_secret=os.environ.get("BABYLON_WORKER_PULL_SECRET") or None,
+            node_selector=_json_env("BABYLON_WORKER_NODE_SELECTOR", dict),
+            tolerations=_json_env("BABYLON_WORKER_TOLERATIONS", list),
         )
+
+
+def _json_env(name: str, kind: type[dict] | type[list]) -> dict | list | None:
+    """JSON written by Helm (`toJson`): a dict of labels or a list of tolerations. Empty means not set."""
+    raw = os.environ.get(name, "").strip()
+    try:
+        value = json.loads(raw) if raw else None
+    except ValueError as exc:
+        raise ApiConfigurationError(f"{name} is not valid JSON: {exc}") from exc
+    if value is None:
+        return None
+    if not isinstance(value, kind) or (kind is list and not all(isinstance(item, dict) for item in value)):
+        raise ApiConfigurationError(f"{name} must be a JSON {'object' if kind is dict else 'list of objects'}")
+    return value or None
 
 
 def current_namespace() -> str | None:
@@ -143,19 +159,8 @@ def build_job(operation: str, request: BaseModel, operation_id: str, settings: J
         restart_policy="Never",
         service_account_name=settings.service_account,
         image_pull_secrets=[client.V1LocalObjectReference(name=settings.pull_secret)] if settings.pull_secret else None,
-        node_selector=dict(settings.node_selector) if settings.node_selector else None,
-        tolerations=[
-            client.V1Toleration(
-                key=t.get("key"),
-                operator=t.get("operator"),
-                value=t.get("value"),
-                effect=t.get("effect"),
-                toleration_seconds=t.get("tolerationSeconds"),
-            )
-            for t in settings.tolerations
-        ]
-        if settings.tolerations
-        else None,
+        node_selector=settings.node_selector,
+        tolerations=settings.tolerations,  # Kubernetes JSON dicts, sent as-is
         containers=[container],
         volumes=[
             client.V1Volume(name="work", empty_dir=client.V1EmptyDirVolumeSource()),
