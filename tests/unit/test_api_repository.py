@@ -48,9 +48,11 @@ def fetch(origin, ref, dest):
 # allowed hosts
 
 
-def test_default_and_configured_hosts():
-    assert allowed_hosts({}) == ("github.com",)
-    assert allowed_hosts({repository.ALLOWED_HOSTS_ENV: " GitHub.com, gitlab.acme.io ,"}) == ("github.com", "gitlab.acme.io")
+def test_default_and_configured_hosts(monkeypatch):
+    monkeypatch.delenv(repository.ALLOWED_HOSTS_ENV, raising=False)
+    assert allowed_hosts() == ("github.com",)
+    monkeypatch.setenv(repository.ALLOWED_HOSTS_ENV, " GitHub.com, gitlab.acme.io ,")
+    assert allowed_hosts() == ("github.com", "gitlab.acme.io")
 
 
 @pytest.mark.parametrize(
@@ -168,6 +170,7 @@ def test_symlink_escaping_the_repository_is_refused(tmp_path):
 @pytest.fixture
 def local_fetch(origin, monkeypatch):
     """The request uses a github.com URL (host check), git really fetches the local origin."""
+    monkeypatch.delenv(repository.ALLOWED_HOSTS_ENV, raising=False)
     real = repository.fetch_repository
 
     def fake(url, ref, dest, token=None, allowed_protocols="https"):
@@ -177,26 +180,27 @@ def local_fetch(origin, monkeypatch):
 
 
 def test_prepare_checkout_for_apply(origin, tmp_path, local_fetch):
-    co = prepare_checkout("https://github.com/acme/d", "main", tmp_path / "co", "project", ["variables.yaml"], environ={})
+    co = prepare_checkout("https://github.com/acme/d", "main", tmp_path / "co", "project", ["variables.yaml"])
     assert co.commit == origin["head"]
     assert (co.deploy_dir / "Organization.yaml").exists()
     assert co.variable_files[0].read_text() == "v: 2\n"
 
 
 def test_prepare_checkout_for_destroy_has_no_deploy_dir(tmp_path, local_fetch):
-    co = prepare_checkout("https://github.com/acme/d", "main", tmp_path / "co", None, ["variables.yaml"], environ={})
+    co = prepare_checkout("https://github.com/acme/d", "main", tmp_path / "co", None, ["variables.yaml"])
     assert co.deploy_dir is None
 
 
 def test_prepare_checkout_checks_host_before_fetching(tmp_path, monkeypatch):
+    monkeypatch.delenv(repository.ALLOWED_HOSTS_ENV, raising=False)
     monkeypatch.setattr(repository, "fetch_repository", lambda *a, **k: pytest.fail("must not fetch"))
     with pytest.raises(InvalidOptionsError, match="not allowed"):
-        prepare_checkout("https://gitlab.com/a/b", "main", tmp_path / "co", "project", ["v.yaml"], environ={})
+        prepare_checkout("https://gitlab.com/a/b", "main", tmp_path / "co", "project", ["v.yaml"])
 
 
 def test_prepare_checkout_missing_deploy_dir(tmp_path, local_fetch):
     with pytest.raises(InvalidOptionsError, match="'nope' is not a directory"):
-        prepare_checkout("https://github.com/acme/d", "main", tmp_path / "co", "nope", ["variables.yaml"], environ={})
+        prepare_checkout("https://github.com/acme/d", "main", tmp_path / "co", "nope", ["variables.yaml"])
 
 
 # API

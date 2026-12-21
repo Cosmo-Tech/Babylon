@@ -41,9 +41,11 @@ def loaders(monkeypatch):
     return calls
 
 
-def test_load_calls_the_right_loader(loaders):
-    assert load_kubernetes_config(environ=IN_POD) == "incluster"
-    assert load_kubernetes_config(kube_context="kind-dev", environ=IN_POD) == "kubeconfig"
+def test_load_calls_the_right_loader(loaders, monkeypatch):
+    monkeypatch.delenv("BABYLON_K8S_AUTH", raising=False)
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", IN_POD["KUBERNETES_SERVICE_HOST"])
+    assert load_kubernetes_config() == "incluster"
+    assert load_kubernetes_config(kube_context="kind-dev") == "kubeconfig"
     assert loaders == [("incluster",), ("kubeconfig", "kind-dev")]
 
 
@@ -52,8 +54,9 @@ def test_load_failure_becomes_a_kubernetes_auth_error(monkeypatch):
         raise ConfigException("Service host/port is not set.")
 
     monkeypatch.setattr(config, "load_incluster_config", broken)
+    monkeypatch.setenv("BABYLON_K8S_AUTH", "incluster")
     with pytest.raises(KubernetesAuthError, match="incluster.*Service host/port"):
-        load_kubernetes_config(environ={"BABYLON_K8S_AUTH": "incluster"})
+        load_kubernetes_config()
 
 
 def test_environment_client_uses_kube_module(monkeypatch, loaders):
