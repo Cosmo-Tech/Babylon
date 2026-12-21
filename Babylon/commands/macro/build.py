@@ -1,5 +1,4 @@
 import os
-import subprocess
 import tarfile
 import tempfile
 import time
@@ -15,6 +14,7 @@ from cosmotech_modeling_api.models.project_build_request import ProjectBuildRequ
 from cosmotech_modeling_api.models.project_request import ProjectRequest
 from git import Repo
 
+from Babylon.utils.credentials import get_keycloak_token
 from Babylon.utils.environment import Environment
 from Babylon.utils.response import CommandResponse
 
@@ -57,29 +57,6 @@ class ModelingBuildLogger:
 
     def error_logs(self):
         logger.error(self._previous_logs)
-
-
-# Once the modeling api is publicly exposed we should be able to remove the port-forward workaround
-# and just get the target url in the babylon config instead of the service name
-class ModelingAPIPortForward:
-    def __enter__(self):
-        pf_target = env.retrieve_config().get("modeling_api_pf")
-        pf_command = ["kubectl"]
-        if env.kube_context:
-            pf_command += ["--context", env.kube_context]
-        pf_command += ["port-forward", "--namespace", env.environ_id, pf_target, ":http"]
-        echo(style(f"  → Opening port-forward to {pf_target}...", dim=True))
-        self._process = subprocess.Popen(pf_command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-        for line in self._process.stdout:
-            if line.startswith("Forwarding from"):
-                self.local_port = line.split(":")[-1].split(" ")[0]
-                break
-        return self
-
-    def __exit__(self, exc_type, exc_value, traceback):
-        echo(style("  → Closing port-forward", dim=True))
-        self._process.terminate()
-        self._process.wait()
 
 
 def _get_archive_data(archive_url: str) -> bytes | str:
@@ -128,43 +105,43 @@ def build(namespace: str, file_content: str):
     # Prepare the archive before creating the project
     archive_data = _get_archive_data(content.get("spec", {}).get("sidecars", {}).get("project", {}).get("archive_url"))
 
-    with ModelingAPIPortForward() as api_port_forward:
-        # API client initialization
-        base_client = ApiClient(Configuration(host=f"http://localhost:{api_port_forward.local_port}"))
-        project_api_instance = ProjectApi(base_client)
-        build_api_instance = ProjectBuildApi(base_client)
+    # API client initialization
+    access_token, config = get_keycloak_token()
+    base_client = ApiClient(Configuration(host=config.get("modeling_api_url"), access_token=access_token))
+    project_api_instance = ProjectApi(base_client)
+    build_api_instance = ProjectBuildApi(base_client)
 
-        # Use a temporary project
-        with TemporaryModelingAPIProject(project_api_instance) as project:
-            # Upload archive
-            echo(style("  → Uploading project archive...", dim=True))
-            project_api_instance.upload_project_archive(project_id=project.id, body=archive_data)
-            logger.info("  [bold green]✔[/bold green] Upload complete")
+    # Use a temporary project
+    with TemporaryModelingAPIProject(project_api_instance) as project:
+        # Upload archive
+        echo(style("  → Uploading project archive...", dim=True))
+        project_api_instance.upload_project_archive(project_id=project.id, body=archive_data)
+        logger.info("  [bold green]✔[/bold green] Upload complete")
 
-            # Trigger build
-            payload = content.get("spec", {}).get("payload", {})
-            project_build_request = ProjectBuildRequest.from_dict(payload or {})
-            if not project_build_request:
-                return CommandResponse.fail()
-            build = build_api_instance.build_project(project_id=project.id, project_build_request=project_build_request)
+        # Trigger build
+        payload = content.get("spec", {}).get("payload", {})
+        project_build_request = ProjectBuildRequest.from_dict(payload or {})
+        if not project_build_request:
+            return CommandResponse.fail()
+        build = build_api_instance.build_project(project_id=project.id, project_build_request=project_build_request)
 
-            # Wait for build completion
-            logger.info(f"  [dim]→ Build [bold cyan]{build.id}[/bold cyan] is running...[/dim]")
-            while build_api_instance.get_project_build(project_id=project.id, build_id=build.id).status.phase not in [
-                "Successful",
-                "Failed",
-            ]:
-                time.sleep(5)
+        # Wait for build completion
+        logger.info(f"  [dim]→ Build [bold cyan]{build.id}[/bold cyan] is running...[/dim]")
+        while build_api_instance.get_project_build(project_id=project.id, build_id=build.id).status.phase not in [
+            "Successful",
+            "Failed",
+        ]:
+            time.sleep(5)
 
-            # Build results
-            build_status = build_api_instance.get_project_build(project_id=project.id, build_id=build.id).status
-            build_logs = build_api_instance.get_project_build_logs(project_id=project.id, build_id=build.id)
-            if build_status.phase == "Successful":
-                logger.debug(build_logs)
-                logger.info("  [bold green]✔[/bold green] Build success")
-            else:
-                logger.error(build_logs)
-                logger.error(f"  [bold red]✘[/bold red] Build failed: {build_status.message}")
-                return CommandResponse.fail()
+        # Build results
+        build_status = build_api_instance.get_project_build(project_id=project.id, build_id=build.id).status
+        build_logs = build_api_instance.get_project_build_logs(project_id=project.id, build_id=build.id)
+        if build_status.phase == "Successful":
+            logger.debug(build_logs)
+            logger.info("  [bold green]✔[/bold green] Build success")
+        else:
+            logger.error(build_logs)
+            logger.error(f"  [bold red]✘[/bold red] Build failed: {build_status.message}")
+            return CommandResponse.fail()
 
     echo(style("  ✔ Build process complete", fg="green", bold=True))
