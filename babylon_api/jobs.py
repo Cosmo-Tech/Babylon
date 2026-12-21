@@ -12,7 +12,6 @@ operation id, and the worker writes its result in the container termination mess
 import json
 import os
 import uuid
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
@@ -50,12 +49,9 @@ class JobSettings:
     ttl_seconds_after_finished: int = 86400  # Kubernetes deletes the Job (and its status) after 1 day
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None, sa_namespace_file: Path | None = None) -> Self:
-        environ = os.environ if environ is None else environ
-
-        namespace = current_namespace(environ, sa_namespace_file)
-
-        image = environ.get("BABYLON_WORKER_IMAGE")
+    def from_env(cls) -> Self:
+        namespace = current_namespace()
+        image = os.environ.get("BABYLON_WORKER_IMAGE")
 
         missing = [name for name, value in (("BABYLON_API_NAMESPACE", namespace), ("BABYLON_WORKER_IMAGE", image)) if not value]
 
@@ -65,20 +61,20 @@ class JobSettings:
         return cls(
             namespace=namespace,
             image=image,
-            service_account=environ.get("BABYLON_WORKER_SERVICE_ACCOUNT") or "babylon-worker",
-            secret_name=environ.get("BABYLON_WORKER_SECRET") or None,
-            pull_secret=environ.get("BABYLON_WORKER_PULL_SECRET") or None,
+            service_account=os.environ.get("BABYLON_WORKER_SERVICE_ACCOUNT") or "babylon-worker",
+            secret_name=os.environ.get("BABYLON_WORKER_SECRET") or None,
+            pull_secret=os.environ.get("BABYLON_WORKER_PULL_SECRET") or None,
         )
 
 
-def current_namespace(environ: Mapping[str, str], sa_namespace_file: Path | None = None) -> str | None:
+def current_namespace() -> str | None:
     """Namespace the Cosmo Tech Babylon API runs in = the tenant. None when it cannot be determined."""
 
-    namespace = environ.get("BABYLON_API_NAMESPACE", "").strip()
+    namespace = os.environ.get("BABYLON_API_NAMESPACE", "").strip()
     if namespace:
         return namespace
     try:
-        return (sa_namespace_file or SA_NAMESPACE_FILE).read_text().strip() or None
+        return SA_NAMESPACE_FILE.read_text().strip() or None
     except OSError:
         return None
 

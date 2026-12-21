@@ -14,14 +14,14 @@ import logging
 import os
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 from kubernetes import client
 
 from Babylon.commands.macro.helpers.resources import default_deleters, default_deployers
-from Babylon.core import ApplyOptions, BabylonError, Deleter, Deployer, DestroyOptions
+from Babylon.core import ApplyOptions, BabylonError, Deleter, DestroyOptions
 from Babylon.core import apply as core_apply
 from Babylon.core import destroy as core_destroy
 from Babylon.utils.environment import Environment
@@ -54,9 +54,6 @@ def _short(message: str | None) -> str | None:
 def run(
     payload: dict,
     workdir: Path,
-    environ: Mapping[str, str] | None = None,
-    deployers: Mapping[str, Deployer] | None = None,
-    deleters: Mapping[str, Deleter] | None = None,
     lock: LockFactory | None = None,
 ) -> dict:
     """Validate the payload again, take the tenant lock, fetch the repository, run the operation.
@@ -74,16 +71,16 @@ def run(
     # the request independently rather than trusting the payload.
     request = schema.model_validate(payload.get("request"))
 
-    tenant = (os.environ if environ is None else environ).get(LOCK_NAMESPACE_ENV)
+    tenant = os.environ.get(LOCK_NAMESPACE_ENV)
     if not tenant:
         raise ValueError(f"{LOCK_NAMESPACE_ENV} is not set: unknown tenant")
 
     # The lock is taken before anything else (validation excepted) and released even on error.
     with lock(request.context, tenant) if lock else nullcontext():
-        return _execute(operation, request, tenant, workdir, environ, deployers, deleters)
+        return _execute(operation, request, tenant, workdir)
 
 
-def _execute(operation, request, tenant, workdir, environ, deployers, deleters) -> dict:
+def _execute(operation: str, request: ApplyRequest | DestroyRequest, tenant: str, workdir: Path) -> dict:
     # The local state is a throw-away copy (the pod disk is lost); the real state is the Kubernetes Secret.
     Environment().state_dir = workdir / "state"
 
@@ -105,11 +102,10 @@ def _execute(operation, request, tenant, workdir, environ, deployers, deleters) 
             dest=workdir / "repo",
             deploy_dir=request.deploy_dir,
             variable_files=request.variable_files,
-            environ=environ,
         )
         options = ApplyOptions(deploy_dir=checkout.deploy_dir, variable_files=checkout.variable_files, **common)
 
-        result = core_apply(Environment(), options, deployers if deployers is not None else default_deployers())
+        result = core_apply(Environment(), options, default_deployers())
         resources = [{"resource": r.resource, "file": r.file, "status": r.status, "error": _short(r.error)} for r in result.resources]
 
         return {
@@ -121,9 +117,7 @@ def _execute(operation, request, tenant, workdir, environ, deployers, deleters) 
 
     # destroy: everything it needs is in the state Secret, no repository and no variables.
     # confirm=None: the confirmation is `confirm: true` in the HTTP request, already validated.
-    deleters = deleters if deleters is not None else _api_deleters()
-
-    result = core_destroy(Environment(), DestroyOptions(variable_files=(), **common), deleters, confirm=None)
+    result = core_destroy(Environment(), DestroyOptions(variable_files=(), **common), _api_deleters(), confirm=None)
 
     resources = [{"resource": r.resource, "id": r.resource_id, "status": r.status, "error": _short(r.error)} for r in result.resources]
 
@@ -167,43 +161,40 @@ def fit(summary: dict) -> str:
     return json.dumps(reduced, default=str)[:MAX_RESULT_BYTES]
 
 
-def write_result(text: str, environ: Mapping[str, str] | None = None) -> None:
+def write_result(text: str) -> None:
     """Write the summary to the termination message, which the API reads back from the Job."""
 
-    environ = os.environ if environ is None else environ
     try:
-        Path(environ.get(RESULT_PATH_ENV, DEFAULT_RESULT_PATH)).write_text(text)
+        Path(os.environ.get(RESULT_PATH_ENV, DEFAULT_RESULT_PATH)).write_text(text)
     except OSError:
         logger.warning("could not write the termination message (not running in Kubernetes?)")
 
 
-def lock_from_env(environ: Mapping[str, str]) -> LockFactory | None:
+def lock_from_env() -> LockFactory | None:
     """The Lease lock configured by the Job (build_job). None outside a Job (local runs, tests)."""
 
-    namespace, holder = environ.get(LOCK_NAMESPACE_ENV), environ.get(OPERATION_ID_ENV)
+    namespace, holder = os.environ.get(LOCK_NAMESPACE_ENV), os.environ.get(OPERATION_ID_ENV)
 
     if not namespace or not holder:
         return None
 
-    duration = int(environ.get(LOCK_DURATION_ENV) or 3900)
+    duration = int(os.environ.get(LOCK_DURATION_ENV) or 3900)
 
     def factory(context: str, tenant: str) -> AbstractContextManager:
-        load_kubernetes_config(environ=environ)
+        load_kubernetes_config()
         return tenant_lock(client.CoordinationV1Api(), namespace, context, tenant, holder, duration)
 
     return factory
 
 
-def main(environ: Mapping[str, str] | None = None) -> int:
-
-    environ = os.environ if environ is None else environ
-    raw_payload = environ.get(OPERATION_ENV)
+def main() -> int:
+    raw_payload = os.environ.get(OPERATION_ENV)
     try:
         if not raw_payload:
             raise ValueError(f"{OPERATION_ENV} is not set")
         payload = json.loads(raw_payload)
         with tempfile.TemporaryDirectory(prefix="babylon-") as tmp:
-            summary = run(payload, Path(tmp), environ=environ, lock=lock_from_env(environ))
+            summary = run(payload, Path(tmp), lock=lock_from_env())
     except (BabylonError, ValueError) as exc:  # bad payload, host refused, git failure, invalid paths...
         summary = {"status": "failed", "error": _short(f"{type(exc).__name__}: {exc}")}
     except SystemExit as exc:  # some Babylon helpers call sys.exit(): still report a readable result
@@ -216,7 +207,7 @@ def main(environ: Mapping[str, str] | None = None) -> int:
 
     text = fit(summary)
 
-    write_result(text, environ)
+    write_result(text)
     print(text)  # also in `kubectl logs`
     return 0 if summary["status"] == "succeeded" else 1
 

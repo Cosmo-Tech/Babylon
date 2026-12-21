@@ -38,9 +38,8 @@ class Checkout:
     variable_files: tuple[Path, ...]
 
 
-def allowed_hosts(environ: dict | None = None) -> tuple[str, ...]:
-    environ = os.environ if environ is None else environ
-    raw = environ.get(ALLOWED_HOSTS_ENV, "")
+def allowed_hosts() -> tuple[str, ...]:
+    raw = os.environ.get(ALLOWED_HOSTS_ENV, "")
     hosts = tuple(h.strip().lower() for h in raw.split(",") if h.strip())
     return hosts or DEFAULT_ALLOWED_HOSTS
 
@@ -131,14 +130,11 @@ def prepare_checkout(
     dest: Path,
     deploy_dir: str | None,
     variable_files: list[str],
-    environ: dict | None = None,
-    allowed_protocols: str = "https",
 ) -> Checkout:
     """Host check -> fetch -> resolve paths. Raises InvalidOptionsError or RepositoryError."""
 
-    environ = os.environ if environ is None else environ
-    check_allowed_host(url, allowed_hosts(environ))
-    commit = fetch_repository(url, ref, dest, token=environ.get(TOKEN_ENV) or None, allowed_protocols=allowed_protocols)
+    check_allowed_host(url, allowed_hosts())
+    commit = fetch_repository(url, ref, dest, token=os.environ.get(TOKEN_ENV) or None)
     return Checkout(
         root=dest,
         commit=commit,
