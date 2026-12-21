@@ -175,22 +175,23 @@ def test_worker_refused_when_tenant_is_locked(coord, tmp_path, monkeypatch):
 
 def test_main_reports_lock_refusal_as_failed(coord, tmp_path, monkeypatch):
     acquire(coord, NS, NAME, "other-op", 60)
-    monkeypatch.setattr(worker, "lock_from_env", lambda env: lambda c, t: tenant_lock(coord, NS, c, t, "op1", 60))
+    monkeypatch.setattr(worker, "lock_from_env", lambda: lambda c, t: tenant_lock(coord, NS, c, t, "op1", 60))
     result_file = tmp_path / "result"
-    code = worker.main(
-        {
-            worker.OPERATION_ENV: json.dumps({"operation": "apply", "request": BODY}),
-            worker.RESULT_PATH_ENV: str(result_file),
-            worker.LOCK_NAMESPACE_ENV: "tenant-a",
-        }
-    )
+    monkeypatch.setenv(worker.OPERATION_ENV, json.dumps({"operation": "apply", "request": BODY}))
+    monkeypatch.setenv(worker.RESULT_PATH_ENV, str(result_file))
+    monkeypatch.setenv(worker.LOCK_NAMESPACE_ENV, "tenant-a")
+    code = worker.main()
     assert code == 1
     assert "already running" in json.loads(result_file.read_text())["error"]
 
 
-def test_lock_is_disabled_outside_a_job():
-    assert worker.lock_from_env({}) is None
-    assert worker.lock_from_env({worker.LOCK_NAMESPACE_ENV: NS, worker.OPERATION_ID_ENV: "op1"}) is not None
+def test_lock_is_disabled_outside_a_job(monkeypatch):
+    monkeypatch.delenv(worker.LOCK_NAMESPACE_ENV, raising=False)
+    monkeypatch.delenv(worker.OPERATION_ID_ENV, raising=False)
+    assert worker.lock_from_env() is None
+    monkeypatch.setenv(worker.LOCK_NAMESPACE_ENV, NS)
+    monkeypatch.setenv(worker.OPERATION_ID_ENV, "op1")
+    assert worker.lock_from_env() is not None
 
 
 def test_job_gives_the_worker_its_lock_settings(fake_kube, api):

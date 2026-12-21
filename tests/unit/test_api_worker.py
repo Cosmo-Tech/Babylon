@@ -27,7 +27,7 @@ def checkout(tmp_path, monkeypatch) -> dict:
     (repo / "variables.yaml").write_text("a: 1\n")
     asked = {}
 
-    def fake_prepare(url, ref, dest, deploy_dir, variable_files, environ=None):
+    def fake_prepare(url, ref, dest, deploy_dir, variable_files):
         asked.update(url=url, ref=ref, deploy_dir=deploy_dir)
         return Checkout(
             root=repo,
@@ -42,14 +42,15 @@ def checkout(tmp_path, monkeypatch) -> dict:
     return asked
 
 
-def test_apply_runs_core_with_remote_state_forced(tmp_path, checkout):
+def test_apply_runs_core_with_remote_state_forced(tmp_path, checkout, monkeypatch):
     seen = {}
 
     def deployer(manifest, deploy_dir):
         env = Environment()
         seen.update(remote=env.remote, tenant=env.environ_id, files=[p.name for p in env.variable_files])
 
-    summary = worker.run({"operation": "apply", "request": APPLY}, tmp_path / "work", deployers={"organization": deployer})
+    monkeypatch.setattr(worker, "default_deployers", lambda: {"organization": deployer})
+    summary = worker.run({"operation": "apply", "request": APPLY}, tmp_path / "work")
     assert summary["status"] == "succeeded"
     assert summary["commit"] == "c0ffee"
     assert summary["resources"] == [{"resource": "organization", "file": "Organization.yaml", "status": "succeeded", "error": None}]
@@ -58,7 +59,7 @@ def test_apply_runs_core_with_remote_state_forced(tmp_path, checkout):
     assert checkout == {"url": "https://github.com/acme/deployments", "ref": "main", "deploy_dir": "project"}
 
 
-def test_manifest_cannot_turn_forced_remote_off(tmp_path, checkout):
+def test_manifest_cannot_turn_forced_remote_off(tmp_path, checkout, monkeypatch):
     seen = []
 
     def deployer(manifest, deploy_dir):
@@ -66,7 +67,8 @@ def test_manifest_cannot_turn_forced_remote_off(tmp_path, checkout):
         env.get_ns_from_text(manifest.content)  # what the real deployers do with the `namespace:` block
         seen.append(env.remote)
 
-    worker.run({"operation": "apply", "request": APPLY}, tmp_path / "work", deployers={"organization": deployer})
+    monkeypatch.setattr(worker, "default_deployers", lambda: {"organization": deployer})
+    worker.run({"operation": "apply", "request": APPLY}, tmp_path / "work")
     assert seen == [True]
 
 
@@ -80,7 +82,8 @@ def test_destroy_does_not_ask_and_fetches_nothing(tmp_path, checkout, monkeypatc
         return DestroyResult(context=options.context, tenant=options.tenant, nothing_to_destroy=True)
 
     monkeypatch.setattr(worker, "core_destroy", fake_destroy)
-    summary = worker.run({"operation": "destroy", "request": DESTROY}, tmp_path / "work", deleters={})
+    monkeypatch.setattr(worker, "_api_deleters", dict)
+    summary = worker.run({"operation": "destroy", "request": DESTROY}, tmp_path / "work")
     assert summary["status"] == "succeeded"
     # No repository, no variables, and webapp never selected.
     assert captured == {
@@ -92,12 +95,13 @@ def test_destroy_does_not_ask_and_fetches_nothing(tmp_path, checkout, monkeypatc
     assert checkout == {}  # nothing fetched
 
 
-def test_apply_never_selects_webapp(tmp_path, checkout):
+def test_apply_never_selects_webapp(tmp_path, checkout, monkeypatch):
     called = []
     deployers = {r: (lambda m, d, r=r: called.append(r)) for r in ("organization", "webapp")}
     repo_project = Path(tmp_path / "repo" / "project")
     (repo_project / "WebApp.yaml").write_text("kind: WebApp\nnamespace:\n  remote: false\nspec: {}\n")
-    worker.run({"operation": "apply", "request": APPLY}, tmp_path / "work", deployers=deployers)
+    monkeypatch.setattr(worker, "default_deployers", lambda: deployers)
+    worker.run({"operation": "apply", "request": APPLY}, tmp_path / "work")
     assert called == ["organization"]
 
 
@@ -142,18 +146,23 @@ def test_worker_needs_its_namespace_as_tenant(tmp_path, checkout, monkeypatch):
 
 
 @pytest.fixture
-def result_file(tmp_path) -> Path:
-    return tmp_path / "termination-log"
+def result_file(tmp_path, monkeypatch) -> Path:
+    path = tmp_path / "termination-log"
+    monkeypatch.setenv(worker.RESULT_PATH_ENV, str(path))
+    monkeypatch.delenv(worker.OPERATION_ENV, raising=False)
+    return path
 
 
-def run_main(result_file, **env):
-    code = worker.main({worker.RESULT_PATH_ENV: str(result_file), **env})
+def run_main(result_file, monkeypatch, **env):
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    code = worker.main()
     return code, json.loads(result_file.read_text())
 
 
 def test_main_success_writes_result_and_exits_0(result_file, monkeypatch):
     monkeypatch.setattr(worker, "run", lambda payload, workdir, **_: {"status": "succeeded", "commit": "c0ffee"})
-    code, result = run_main(result_file, BABYLON_OPERATION=json.dumps({"operation": "apply", "request": APPLY}))
+    code, result = run_main(result_file, monkeypatch, BABYLON_OPERATION=json.dumps({"operation": "apply", "request": APPLY}))
     assert (code, result) == (0, {"status": "succeeded", "commit": "c0ffee"})
 
 
@@ -162,7 +171,7 @@ def test_main_failure_exits_1(result_file, monkeypatch):
         raise InvalidOptionsError("'project' is not a directory of the repository")
 
     monkeypatch.setattr(worker, "run", failing)
-    code, result = run_main(result_file, BABYLON_OPERATION="{}")
+    code, result = run_main(result_file, monkeypatch, BABYLON_OPERATION="{}")
     assert code == 1
     assert result == {"status": "failed", "error": "InvalidOptionsError: 'project' is not a directory of the repository"}
 
@@ -179,14 +188,14 @@ def test_main_always_writes_the_real_error(result_file, monkeypatch, raised, err
         raise raised
 
     monkeypatch.setattr(worker, "run", failing)
-    code, result = run_main(result_file, BABYLON_OPERATION="{}")
+    code, result = run_main(result_file, monkeypatch, BABYLON_OPERATION="{}")
     assert code == 1
     assert error in result["error"]
 
 
 @pytest.mark.parametrize("env, error", [({}, "BABYLON_OPERATION is not set"), ({"BABYLON_OPERATION": "{not json"}, "JSONDecodeError")])
-def test_main_bad_input(result_file, env, error):
-    code, result = run_main(result_file, **env)
+def test_main_bad_input(result_file, monkeypatch, env, error):
+    code, result = run_main(result_file, monkeypatch, **env)
     assert code == 1 and error in result["error"]
 
 

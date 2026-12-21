@@ -75,17 +75,22 @@ def test_no_secret_means_no_env_from():
     assert job.spec.template.spec.image_pull_secrets is None
 
 
-def test_pull_secret_is_passed_to_the_worker_pod():
-    env = {"BABYLON_API_NAMESPACE": "ns", "BABYLON_WORKER_IMAGE": "img:1", "BABYLON_WORKER_PULL_SECRET": "registry-auth"}
-    job = build_job("apply", ApplyRequest(**APPLY), "0123456789ab", JobSettings.from_env(env))
+def test_pull_secret_is_passed_to_the_worker_pod(monkeypatch):
+    monkeypatch.setenv("BABYLON_API_NAMESPACE", "ns")
+    monkeypatch.setenv("BABYLON_WORKER_IMAGE", "img:1")
+    monkeypatch.setenv("BABYLON_WORKER_PULL_SECRET", "registry-auth")
+    job = build_job("apply", ApplyRequest(**APPLY), "0123456789ab", JobSettings.from_env())
     assert [s.name for s in job.spec.template.spec.image_pull_secrets] == ["registry-auth"]
 
 
-def test_settings_from_env():
-    s = JobSettings.from_env({"BABYLON_API_NAMESPACE": "ns", "BABYLON_WORKER_IMAGE": "img:1"})
+def test_settings_from_env(monkeypatch):
+    monkeypatch.setenv("BABYLON_API_NAMESPACE", "ns")
+    monkeypatch.setenv("BABYLON_WORKER_IMAGE", "img:1")
+    s = JobSettings.from_env()
     assert (s.namespace, s.image, s.service_account, s.secret_name) == ("ns", "img:1", "babylon-worker", None)
+    monkeypatch.delenv("BABYLON_WORKER_IMAGE")
     with pytest.raises(ApiConfigurationError, match="BABYLON_WORKER_IMAGE"):
-        JobSettings.from_env({"BABYLON_API_NAMESPACE": "ns"})
+        JobSettings.from_env()
 
 
 # job_status
@@ -204,17 +209,23 @@ def test_apply_injects_the_api_namespace_as_tenant(api, fake_kube):
     assert env["BABYLON_LOCK_NAMESPACE"] == "tenant-a"  # the worker reads its tenant here
 
 
-def test_current_namespace_from_env_then_serviceaccount_file(tmp_path):
+@pytest.fixture
+def sa_file(tmp_path, monkeypatch) -> Path:
     sa_file = tmp_path / "namespace"
-    assert current_namespace({"BABYLON_API_NAMESPACE": "from-env"}, sa_file) == "from-env"
-    assert current_namespace({}, sa_file) is None  # nothing available
+    monkeypatch.setattr("babylon_api.jobs.SA_NAMESPACE_FILE", sa_file)
+    monkeypatch.delenv("BABYLON_API_NAMESPACE", raising=False)
+    return sa_file
+
+
+def test_current_namespace_from_env_then_serviceaccount_file(sa_file, monkeypatch):
+    assert current_namespace() is None  # nothing available
     sa_file.write_text("from-file\n")
-    assert current_namespace({}, sa_file) == "from-file"
-    assert current_namespace({"BABYLON_API_NAMESPACE": "from-env"}, sa_file) == "from-env"  # env wins
+    assert current_namespace() == "from-file"
+    monkeypatch.setenv("BABYLON_API_NAMESPACE", "from-env")
+    assert current_namespace() == "from-env"  # env wins
 
 
-def test_settings_use_the_serviceaccount_namespace_when_env_is_missing(tmp_path):
-    sa_file = tmp_path / "namespace"
+def test_settings_use_the_serviceaccount_namespace_when_env_is_missing(sa_file, monkeypatch):
     sa_file.write_text("tenant-x")
-    settings = JobSettings.from_env({"BABYLON_WORKER_IMAGE": "img:1"}, sa_namespace_file=sa_file)
-    assert settings.namespace == "tenant-x"
+    monkeypatch.setenv("BABYLON_WORKER_IMAGE", "img:1")
+    assert JobSettings.from_env().namespace == "tenant-x"

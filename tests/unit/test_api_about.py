@@ -23,6 +23,7 @@ def test_about_endpoint(api, monkeypatch):
         ("dev", "", {"full": "0.0.0-dev", "release": "0.0.0-dev", "major": 0, "minor": 0, "patch": 0, "label": "dev"}),
     ],
 )
-def test_about_parses_the_version(version, build, expected):
-    result = about(version, {"BABYLON_API_BUILD": build}).version.model_dump()
+def test_about_parses_the_version(version, build, expected, monkeypatch):
+    monkeypatch.setenv("BABYLON_API_BUILD", build)
+    result = about(version).version.model_dump()
     assert result == {**expected, "build": build}
