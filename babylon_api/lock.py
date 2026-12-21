@@ -13,7 +13,7 @@ The lock has an expiry (lease_duration_seconds) so that a worker killed without 
 """
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -110,7 +110,7 @@ def release(api: client.CoordinationV1Api, namespace: str, name: str, holder: st
 @contextmanager
 def tenant_lock(
     api: client.CoordinationV1Api, namespace: str, context: str, tenant: str, holder: str, duration: int
-) -> Iterator[None]:
+) -> Generator[None]:
     """`with tenant_lock(...):` = acquire, run, always release (even after an exception)."""
 
     name = lease_name(context, tenant)
