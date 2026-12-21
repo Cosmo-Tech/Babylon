@@ -83,6 +83,55 @@ def test_pull_secret_is_passed_to_the_worker_pod(monkeypatch):
     assert [s.name for s in job.spec.template.spec.image_pull_secrets] == ["registry-auth"]
 
 
+@pytest.fixture
+def worker_env(monkeypatch):
+    """Minimal API configuration; tests add the scheduling variables they need."""
+    monkeypatch.setenv("BABYLON_API_NAMESPACE", "ns")
+    monkeypatch.setenv("BABYLON_WORKER_IMAGE", "img:1")
+    return monkeypatch
+
+
+def test_no_scheduling_constraint_by_default(job):
+    assert job.spec.template.spec.node_selector is None
+    assert job.spec.template.spec.tolerations is None
+
+
+def test_node_selector_and_tolerations_reach_the_worker_pod(worker_env):
+    worker_env.setenv("BABYLON_WORKER_NODE_SELECTOR", '{"cosmotech.com/tier":"services"}')
+    worker_env.setenv("BABYLON_WORKER_TOLERATIONS", '[{"key":"vendor","operator":"Equal","value":"cosmotech","effect":"NoSchedule"}]')
+    pod = build_job("apply", ApplyRequest(**APPLY), "0123456789ab", JobSettings.from_env()).spec.template.spec
+    assert pod.node_selector == {"cosmotech.com/tier": "services"}
+    assert pod.tolerations == [{"key": "vendor", "operator": "Equal", "value": "cosmotech", "effect": "NoSchedule"}]
+    # What really reaches the Kubernetes API (the client serializes dicts as-is).
+    body = client.ApiClient().sanitize_for_serialization(pod)
+    assert body["tolerations"][0]["key"] == "vendor"
+
+
+@pytest.mark.parametrize("raw", ["", "  ", "{}", "[]", "null"])
+def test_empty_scheduling_values_mean_none(worker_env, raw):
+    worker_env.setenv("BABYLON_WORKER_NODE_SELECTOR", raw.replace("[]", "{}"))
+    worker_env.setenv("BABYLON_WORKER_TOLERATIONS", raw.replace("{}", "[]"))
+    settings = JobSettings.from_env()
+    assert (settings.node_selector, settings.tolerations) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "name, raw",
+    [
+        ("BABYLON_WORKER_NODE_SELECTOR", "not json"),
+        ("BABYLON_WORKER_NODE_SELECTOR", '["a"]'),
+        ("BABYLON_WORKER_NODE_SELECTOR", '"services"'),
+        ("BABYLON_WORKER_TOLERATIONS", "not json"),
+        ("BABYLON_WORKER_TOLERATIONS", '{"key":"vendor"}'),
+        ("BABYLON_WORKER_TOLERATIONS", '["vendor"]'),
+    ],
+)
+def test_invalid_scheduling_values_are_a_configuration_error(worker_env, name, raw):
+    worker_env.setenv(name, raw)
+    with pytest.raises(ApiConfigurationError, match=name):
+        JobSettings.from_env()
+
+
 def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("BABYLON_API_NAMESPACE", "ns")
     monkeypatch.setenv("BABYLON_WORKER_IMAGE", "img:1")
