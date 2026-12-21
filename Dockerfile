@@ -25,7 +25,6 @@ RUN uv sync --locked --no-dev --extra api --no-editable
 
 
 FROM registry.cosmotech.com/proxy-chainguard/cosmotech/python:3.13-dev
-ARG TARGETARCH=amd64
 USER root
 # -- Install ca certificates and kubectl, git is already in the -dev image.
 # -- kubectl: Babylon reads workspace Job logs with `kubectl logs`.
@@ -43,7 +42,7 @@ ENV BABYLON_API_BUILD=${BUILD}
 ENV HOME=/work
 WORKDIR /work
 EXPOSE 8000
-# -- The Chainguard python image has ENTRYPOINT ["/usr/bin/python"]: reset it.
-#    CMD [] becomes `python uvicorn ...` and `docker run <image> sh` becomes `python sh`.
+# -- The Chainguard python image has ENTRYPOINT ["/usr/bin/python"]: reset it, otherwise CMD becomes
+#    `python uvicorn ...` and `docker run <image> sh` becomes `python sh`.
 ENTRYPOINT []
 CMD ["uvicorn", "babylon_api.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
