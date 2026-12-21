@@ -9,7 +9,6 @@ Same shape as the Cosmotech API /about:
 
 import os
 import re
-from collections.abc import Mapping
 
 from pydantic import BaseModel
 
@@ -35,9 +34,8 @@ class About(BaseModel):
     version: Version
 
 
-def about(version: str = VERSION, environ: Mapping[str, str] | None = None) -> About:
-    environ = os.environ if environ is None else environ
-    build = environ.get(BUILD_ENV, "").strip()
+def about(version: str = VERSION) -> About:
+    build = os.environ.get(BUILD_ENV, "").strip()
     match = _SEMVER.match(version)
     major, minor, patch, label = (int(match[1]), int(match[2]), int(match[3]), match[4]) if match else (0, 0, 0, version)
     release = f"{major}.{minor}.{patch}" + (f"-{label}" if label else "")

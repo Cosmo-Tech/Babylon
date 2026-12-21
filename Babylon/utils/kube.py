@@ -43,15 +43,14 @@ def resolve_auth_mode(environ: Mapping[str, str], kube_context: str | None) -> s
     return "incluster" if in_pod and not kube_context else "kubeconfig"
 
 
-def load_kubernetes_config(kube_context: str | None = None, environ: Mapping[str, str] | None = None) -> str:
+def load_kubernetes_config(kube_context: str | None = None) -> str:
     """Load the Kubernetes credentials into the kubernetes client library. Returns the mode used.
 
     Raises:
         KubernetesAuthError: BABYLON_K8S_AUTH has an unknown value, or the credentials
             for the chosen mode cannot be loaded.
     """
-    environ = os.environ if environ is None else environ
-    mode = resolve_auth_mode(environ, kube_context)
+    mode = resolve_auth_mode(os.environ, kube_context)
     try:
         if mode == "incluster":
             config.load_incluster_config()
