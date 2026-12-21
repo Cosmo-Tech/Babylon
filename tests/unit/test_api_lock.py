@@ -7,7 +7,7 @@ FakeCoordination reproduces the two Kubernetes guarantees the lock relies on:
 
 import copy
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from kubernetes import client
@@ -72,7 +72,7 @@ def coord():
 
 def age(coord, seconds):
     """Pretend the current lease was renewed `seconds` ago."""
-    coord.leases[NAME].spec.renew_time = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+    coord.leases[NAME].spec.renew_time = datetime.now(UTC) - timedelta(seconds=seconds)
 
 
 # Lease logic

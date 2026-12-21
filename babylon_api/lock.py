@@ -15,7 +15,7 @@ The lock has an expiry (lease_duration_seconds) so that a worker killed without 
 import logging
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from kubernetes import client
 from kubernetes.client.exceptions import ApiException
@@ -32,7 +32,7 @@ def lease_name(context: str, tenant: str) -> str:
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _is_expired(spec: client.V1LeaseSpec, now: datetime) -> bool:
