@@ -113,8 +113,6 @@ On top of the list above, flag in this repository:
 - `Babylon/core` importing `click`, calling `sys.exit`, prompting or printing.
 - Mixed frozen and non-frozen dataclasses without a reason; classes with a single method; wrappers that only pass calls through.
 - Env-var parsing duplicated (same JSON/str parsing written twice), `environ: Mapping | None = None` parameters used only by tests.
-- A new Kubernetes API call without the matching rule in `deploy/helm/babylon-api/templates/rbac.yaml`
-  (in-cluster auth: permissions live in the ServiceAccount RBAC, not in Babylon).
 - Changes to the state write path (`store_state_*`, `delete_state_*`) without a test.
 - Code changed in one branch/commit and rewritten again in a later one (churn the reviewer reads twice).
 

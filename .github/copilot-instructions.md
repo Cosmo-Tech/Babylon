@@ -71,11 +71,6 @@ For deliberate shortcuts, use:
 - Raise typed errors from `Babylon/core/errors.py`; the CLI or the API formats them.
 - Make core functionality independently testable.
 
-### Kubernetes
-
-- In-cluster auth uses the pod ServiceAccount: permissions come from its RBAC (`deploy/helm/babylon-api/templates/rbac.yaml`), not from Babylon.
-- A new Kubernetes call needs its RBAC rule (least privilege).
-
 ## 5. Implementation Decisions
 
 For non-trivial architectural changes, technical decisions, or significant implementations, create or update:

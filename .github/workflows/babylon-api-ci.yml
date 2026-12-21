@@ -30,16 +30,8 @@ jobs:
       - name: Unit tests
         run: uv run --locked --group dev --extra api pytest tests/unit -q
 
-  helm:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v4
-      - run: helm lint deploy/helm/babylon-api --set image.repository=example
-      - run: helm template ci deploy/helm/babylon-api --set image.repository=example > /dev/null
-
   image:
-    needs: [tests, helm]
+    needs: [tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
