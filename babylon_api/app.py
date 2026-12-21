@@ -29,7 +29,7 @@ from babylon_api.schemas import ApplyRequest, DestroyRequest, OperationAccepted,
 app = FastAPI(
     title="Cosmo Tech Babylon API",
     version=VERSION,
-    description="Run `babylon apply` / `babylon destroy` through HTTP, as Kubernetes Jobs.",
+    description=f"Cosmo Tech Babylon API ({about().version.full})",
 )
 
 
@@ -88,7 +88,7 @@ async def _kubernetes_error(_: Request, exc: ApiException) -> JSONResponse:
 # routes
 
 
-@app.get("/healthz", tags=["health"])
+@app.get("/healthz", tags=["health"], include_in_schema=False)
 def healthz() -> dict:
     """Liveness probe for Kubernetes: the process answers. Checks nothing else on purpose."""
     return {"status": "ok"}
@@ -122,21 +122,33 @@ def _submit(operation: str, request: ApplyRequest | DestroyRequest, kube: KubeCl
     return OperationAccepted(operation_id=operation_id, operation=operation, tenant=tenant, job_name=job.metadata.name)
 
 
-@app.post("/apply", tags=["operations"], status_code=status.HTTP_202_ACCEPTED, response_model=OperationAccepted)
+# Errors returned by the exception handlers above, documented in the OpenAPI schema.
+OPERATION_ERRORS = {
+    409: {"description": "An operation is already running on this context/tenant"},
+    502: {"description": "Kubernetes API error"},
+    503: {"description": "API not configured or Kubernetes unreachable"},
+}
+
+
+@app.post(
+    "/apply", tags=["operations"], status_code=status.HTTP_202_ACCEPTED, response_model=OperationAccepted, responses=OPERATION_ERRORS
+)
 def apply(request: ApplyRequest, kube: Kube, settings: Settings) -> OperationAccepted:
     """Validates the request and submits the apply operation for execution.
     Returns HTTP 202 once the operation has been accepted, not completed."""
     return _submit("apply", request, kube, settings)
 
 
-@app.post("/destroy", tags=["operations"], status_code=status.HTTP_202_ACCEPTED, response_model=OperationAccepted)
+@app.post(
+    "/destroy", tags=["operations"], status_code=status.HTTP_202_ACCEPTED, response_model=OperationAccepted, responses=OPERATION_ERRORS
+)
 def destroy(request: DestroyRequest, kube: Kube, settings: Settings) -> OperationAccepted:
     """Validates the request and submits the destroy operation for execution. (`confirm: true` is mandatory).
     Returns HTTP 202 once the operation has been accepted, not completed."""
     return _submit("destroy", request, kube, settings)
 
 
-@app.get("/operations/{operation_id}", tags=["operations"], response_model=OperationStatus)
+@app.get("/operations/{operation_id}", tags=["operations"], response_model=OperationStatus, responses=OPERATION_ERRORS)
 def operation_status(operation_id: Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")], kube: Kube, settings: Settings) -> OperationStatus:
     """Retrieve the status of an operation by its ID."""
     found = get_operation(kube.batch, kube.core, settings.namespace, operation_id)

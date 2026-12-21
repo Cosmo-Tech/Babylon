@@ -101,6 +101,9 @@ def test_destroy_requires_explicit_confirm_true(api, fake_kube, confirm):
     assert fake_kube.batch.jobs == []
 
 
-def test_openapi_schema_is_generated(api):
+def test_openapi_documents_only_public_routes_and_their_errors(api):
     paths = api.get("/openapi.json").json()["paths"]
-    assert {"/healthz", "/apply", "/destroy", "/operations/{operation_id}"} <= set(paths)
+    assert set(paths) == {"/about", "/apply", "/destroy", "/operations/{operation_id}"}  # no /healthz
+    for path, method in [("/apply", "post"), ("/destroy", "post"), ("/operations/{operation_id}", "get")]:
+        assert {"409", "502", "503"} <= set(paths[path][method]["responses"])
+    assert "409" not in paths["/about"]["get"]["responses"]
